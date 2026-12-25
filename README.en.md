@@ -2,13 +2,14 @@
 
 [简体中文](README.md) | **English**
 
-A small Python tool: search NetEase Cloud Music for songs or albums, pick numbers to download them, and optionally save the lyrics and embed the cover art in the audio files. It comes as a graphical interface (`netease_gui.pyw`) and a command-line tool (`netease.py`).
+A small Python tool: search NetEase Cloud Music for songs or albums, pick numbers to download them, and optionally save the lyrics and embed the cover art in the audio files. It comes as a graphical interface (`netease_gui.pyw`), a command-line tool (`netease.py`), and an Android app you can install on your phone.
 
 - **Zero dependencies**: Python's standard library only, no `pip install`
 - **Single songs or whole albums**
 - **Lyrics and cover art** on demand, with title, artist, album and track number written into the audio files
 - Quality selection (falls back automatically), paging, skipping files that are already downloaded, and resuming interrupted downloads from where they stopped
 - **Graphical interface**: double-click `netease_gui.pyw` if you'd rather not use the terminal
+- **Android app**: one `.apk` to install on your phone; files land in the phone's `Download/netease` folder — see [Android app](#android-app)
 - **Chinese and English**: the interface follows the system language by default (Chinese on Chinese systems, English elsewhere) and can be switched at any time
 
 > For personal study and sampling only - please support the artists. VIP songs need the login Cookie of your own account, and whether they can be downloaded depends on that account's privileges.
@@ -32,6 +33,45 @@ If you'd rather not use the terminal, double-click `netease_gui.pyw` (no black c
 - The "Language" dropdown switches the interface language (System / 简体中文 / English) immediately, and remembers it in `netease_gui.json` in the same folder
 
 `netease_gui.pyw` must sit in the same folder as `netease.py`. Command-line arguments can pre-fill it, e.g. `python netease_gui.pyw 晴天 -s -o D:\Music` searches right away with those options (`-n` / `-f` / `-p` only matter to the command line and are ignored); `--lang zh` / `--lang en` pick the interface language.
+
+## Android app
+
+Rather skip the computer altogether? Install the Android app on your phone. Requires **Android 10 or newer**.
+
+### Installing
+
+1. Download `netease-downloader-<version>.apk` from [Releases](https://github.com/FinnFinn1f/Netease-downloader/releases)
+2. Open it on your phone (tap it in the browser once it has downloaded, or copy it over from your computer) and allow "install unknown apps" when asked
+3. Open the app. It asks for the network permission only — no storage permission, no ads, no analytics
+
+### Using it
+
+- Three tabs at the bottom: **Search** / **Downloads** / **Settings**
+- Type a keyword to search for songs or albums, tick what you want and tap **Download selected**. Tap an album to see its tracks and pick from them, or tap **Download album** to get the whole thing
+- The Downloads tab shows each item's progress, with **Stop** (finishes the current item, cancels everything still queued) and **Clear finished**
+- The settings mirror the command-line options: skip songs you can't download (`-s`), save lyrics (`-l`), embed cover art (`-c`), audio quality (`-q`)
+- **Language** switches between 简体中文 and English; "System" (the default) follows the phone's language, and the app's name under its icon follows the phone's language too
+- Files are saved to the phone's **`Download/netease`** folder, with one subfolder per album. File names, lyrics and covers follow the same rules as on desktop
+- To download VIP songs, paste the login Cookie of your own account in Settings, just as on desktop. It is kept only in the app's private storage and removed when the app is uninstalled; it is never uploaded anywhere. The top bar shows the nickname of the logged-in account, and tells you when the Cookie has expired
+
+### Differences from the desktop version
+
+- The download queue lives in memory only: if the system kills the app, re-add whatever didn't finish (files that completed are still in the Download folder)
+- So keep the app in the foreground when downloading a lot. Downloads may be interrupted once the app goes to the background or the screen locks
+- There is no interactive command-line mode, no number arguments like `-n`, and no "open output folder" button. Everything else is there
+- Searches are rate-limited the same way as on the desktop: too many in a row and NetEase refuses them for a while. The page tells you to wait a bit
+
+### Building it yourself
+
+The Android app packs the very same `netease.py` with [Chaquopy](https://chaquo.com/chaquopy/), so the search, download and tagging logic is fully shared — only the interface is different, a mobile web page. The project lives in the `android/` folder:
+
+```bash
+cd android
+./gradlew assembleRelease          # on Windows: gradlew.bat assembleRelease
+# output: android/app/build/outputs/apk/release/app-release.apk
+```
+
+You need JDK 17, the Android SDK (set the `ANDROID_HOME` environment variable, or put `sdk.dir` in `android/local.properties`), and Python 3.14 on your PATH (the build uses it to compile the Python code to bytecode). Without a signing configuration the build falls back to the debug key, which is fine for your own device but not for distribution; to sign properly, fill in `storeFile` / `storePassword` / `keyAlias` / `keyPassword` in `android/keystore.properties` (never commit that file or the key itself). `netease.py` is copied in from the repository root by the build; nothing else from the repository ends up in the APK.
 
 ## Quick start
 

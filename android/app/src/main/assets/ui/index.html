@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>网易云音乐下载</title>
+<script>
+  // 一打开先按系统语言显示（和「跟随系统」一个道理），免得英文手机上先闪一下中文；后台起来后下面会按设置里的语言纠正
+  document.documentElement.lang = (navigator.language || 'zh').toLowerCase().startsWith('zh') ? 'zh-CN' : 'en';
+</script>
+<style>
+  :root { --brand: #c20e0a; --brand-dark: #a50b08; --bg: #f5f6f7; --card: #fff; --text: #222; --sub: #8a8f99;
+          --line: #ececec; --danger: #d93025; --warn: #e08700; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; background: var(--bg); color: var(--text);
+         font: 15px/1.4 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  .hidden { display: none !important; }
+  input[type=checkbox] { appearance: none; -webkit-appearance: none; width: 22px; height: 22px; margin: 0; flex: none;
+                         border: 1.5px solid #c5c9cf; border-radius: 50%; background: #fff no-repeat center / 14px; }
+  input[type=checkbox]:checked { border-color: var(--brand); background-color: var(--brand);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+
+  .topbar { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--brand); color: #fff; }
+  .topbar h1 { flex: 1; margin: 0; font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .topbar .back { width: 32px; height: 32px; margin-left: -6px; border-radius: 50%; font-size: 26px; line-height: 30px; }
+  .chip { max-width: 42vw; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: rgba(255,255,255,.22);
+          white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chip.on { background: #fff; color: var(--brand-dark); }
+  .chip.bad { background: #fff; color: var(--danger); }
+
+  main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .view { padding: 10px 12px calc(16px + env(safe-area-inset-bottom)); }
+
+  .searchbar { display: flex; gap: 8px; }
+  .searchbar input { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 0; border-radius: 20px; background: var(--card);
+                     font: inherit; color: inherit; outline: none; }
+  .searchbar button { height: 40px; padding: 0 18px; border-radius: 20px; background: var(--card); color: var(--brand-dark); font-weight: 600; }
+  .searchbar button:disabled { color: var(--sub); }
+
+  .segmented { display: flex; margin: 10px 0 2px; background: #e6e8ea; border-radius: 10px; padding: 3px; }
+  .segmented button { flex: 1; height: 32px; border-radius: 8px; color: var(--sub); }
+  .segmented button.on { background: var(--card); color: var(--text); font-weight: 600; }
+
+  .hint { margin: 10px 2px 4px; color: var(--sub); font-size: 13px; }
+  .hint.error { color: var(--danger); }
+
+  .list { list-style: none; margin: 4px 0 0; padding: 0; background: var(--card); border-radius: 12px; overflow: hidden; }
+  .item { border-bottom: 1px solid var(--line); }
+  .item:last-child { border-bottom: 0; }
+  .item label, .item .row { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 8px 12px; }
+  .item .text { flex: 1; min-width: 0; }
+  .item .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .sub { margin-top: 2px; color: var(--sub); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .meta { flex: none; text-align: right; color: var(--sub); font-size: 12px; line-height: 1.5; }
+  .item .arrow { flex: none; color: var(--sub); font-size: 22px; }
+  .tag { display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid var(--warn); border-radius: 4px;
+         color: var(--warn); font-size: 10px; line-height: 15px; vertical-align: 1px; }
+  .tag.off { border-color: var(--sub); color: var(--sub); }
+  .empty { padding: 36px 12px; text-align: center; color: var(--sub); }
+
+  .more { display: block; width: 100%; height: 42px; margin-top: 10px; border-radius: 12px; background: var(--card); color: var(--brand-dark); }
+  .more:disabled { color: var(--sub); }
+
+  .tracks-head { display: flex; align-items: center; gap: 10px; margin: 4px 0 8px; }
+  .tracks-head .t { flex: 1; min-width: 0; font-size: 13px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .btn { height: 34px; padding: 0 14px; border-radius: 17px; background: var(--card); color: var(--brand-dark); font-weight: 600; }
+  .btn.ghost { color: var(--sub); }
+  .btn:disabled { color: var(--sub); opacity: .45; }
+
+  .row-actions { display: flex; gap: 8px; margin: 8px 0; }
+  .task { padding: 10px 12px; }
+  .task .top { display: flex; align-items: baseline; gap: 8px; }
+  .task .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .task .state { flex: none; font-size: 12px; color: var(--sub); }
+  .task .state.ok { color: var(--brand-dark); }
+  .task .state.bad { color: var(--danger); }
+  .task .msg { margin-top: 2px; color: var(--sub); font-size: 12px; word-break: break-all; }
+  .bar { height: 4px; margin-top: 6px; border-radius: 2px; background: var(--line); overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--brand); transition: width .2s; }
+
+  .setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 50px; padding: 8px 12px;
+             background: var(--card); border-bottom: 1px solid var(--line); }
+  .setting:last-of-type { border-bottom: 0; }
+  .setting.col { flex-direction: column; align-items: stretch; }
+  .setting.col > span { color: var(--text); }
+  .setting select { height: 34px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font: inherit; }
+  .setting textarea { width: 100%; height: 96px; margin: 8px 0; padding: 8px; border: 1px solid var(--line); border-radius: 8px;
+                      font: 12px/1.4 monospace; resize: vertical; }
+  .setting .small { color: var(--sub); font-size: 12px; }
+  .about { margin-top: 16px; color: var(--sub); font-size: 12px; text-align: center; }
+
+  .actionbar { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: var(--card); border-top: 1px solid var(--line); }
+  .actionbar span { flex: 1; color: var(--sub); font-size: 13px; }
+  .actionbar .primary { height: 38px; padding: 0 20px; border-radius: 19px; background: var(--brand); color: #fff; font-weight: 600; }
+  .actionbar .primary:disabled { background: #e6e8ea; color: var(--sub); }
+
+  .tabs { display: flex; padding-bottom: env(safe-area-inset-bottom); background: var(--card); border-top: 1px solid var(--line); }
+  .tabs button { position: relative; flex: 1; height: 52px; color: var(--sub); }
+  .tabs button.on { color: var(--brand-dark); font-weight: 600; }
+  .badge { position: absolute; top: 6px; left: 50%; margin-left: 8px; min-width: 18px; height: 18px; padding: 0 5px;
+           border-radius: 9px; background: var(--danger); color: #fff; font-size: 11px; line-height: 18px; }
+
+  .toast { position: fixed; left: 50%; bottom: 110px; max-width: 86vw; transform: translateX(-50%); padding: 10px 16px;
+           border-radius: 10px; background: rgba(30,30,30,.9); color: #fff; font-size: 14px; white-space: pre-wrap; z-index: 9; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <button id="back" class="back hidden" data-i18n-aria="aria.back" aria-label="返回">‹</button>
+  <h1 id="title">网易云音乐下载</h1>
+  <span id="login" class="chip"></span>
+</header>
+
+<main>
+  <section id="view-search" class="view">
+    <form id="search-form" class="searchbar">
+      <input id="kw" type="search" data-i18n-ph="ph.search" placeholder="歌名 / 歌手 / 专辑" autocomplete="off" enterkeyhint="search">
+      <button id="go" type="submit" data-i18n="search.go">搜索</button>
+    </form>
+    <div class="segmented">
+      <button data-kind="song" class="on" data-i18n="kind.song">歌曲</button>
+      <button data-kind="album" data-i18n="kind.album">专辑</button>
+    </div>
+    <div id="hint" class="hint">输入关键词开始搜索。保存目录：手机「下载/netease」</div>
+    <ul id="results" class="list"></ul>
+    <button id="more" class="more hidden">加载更多</button>
+  </section>
+
+  <section id="view-tracks" class="view hidden">
+    <div class="tracks-head">
+      <div id="tracks-title" class="t"></div>
+      <button id="pick-all" class="btn ghost" data-i18n="tracks.pickAll">全选</button>
+      <button id="download-album" class="btn" data-i18n="tracks.downloadAll">下载整张</button>
+    </div>
+    <ul id="tracks" class="list"></ul>
+  </section>
+
+  <section id="view-downloads" class="view hidden">
+    <div id="dl-hint" class="hint">文件保存在手机的「下载/netease」目录，专辑会各建一个文件夹。</div>
+    <div class="row-actions">
+      <button id="stop" class="btn ghost" data-i18n="dl.stop">停止</button>
+      <button id="clear" class="btn ghost" data-i18n="dl.clear">清除已结束</button>
+    </div>
+    <ul id="tasks" class="list"></ul>
+  </section>
+
+  <section id="view-settings" class="view hidden">
+    <label class="setting"><span><span data-i18n="set.skip">无视下不了的歌</span><small id="vip-note" class="small"></small></span><input type="checkbox" id="opt-skip"></label>
+    <label class="setting"><span data-i18n="set.lyrics">保存歌词</span><input type="checkbox" id="opt-lyrics"></label>
+    <label class="setting"><span data-i18n="set.cover">封面写进音频文件</span><input type="checkbox" id="opt-cover"></label>
+    <label class="setting"><span data-i18n="set.quality">音质</span>
+      <select id="opt-quality">
+        <option value="auto" data-i18n="q.auto">自动（优先 320k）</option>
+        <option value="128">128k</option>
+        <option value="320">320k</option>
+        <option value="flac" data-i18n="q.flac">FLAC 无损</option>
+      </select>
+    </label>
+    <label class="setting"><span data-i18n="set.lang">界面语言 / Language</span>
+      <select id="opt-lang">
+        <option value="auto" data-i18n="lang.auto">跟随系统</option>
+        <option value="zh">简体中文</option>
+        <option value="en">English</option>
+      </select>
+    </label>
+    <div class="setting col">
+      <span data-i18n="cookie.title">登录 Cookie</span>
+      <span class="small" data-i18n="cookie.desc">下载 VIP 歌曲需要。在电脑浏览器登录 music.163.com，按 F12 → Network，随便点开一个请求，复制 Request Headers 里整行 Cookie 的值。只保存在手机上。</span>
+      <textarea id="opt-cookie" data-i18n-ph="cookie.ph" placeholder="粘贴 Cookie…" spellcheck="false"></textarea>
+      <div class="row-actions">
+        <button id="save-cookie" class="btn" data-i18n="cookie.save">保存 Cookie</button>
+        <button id="clear-cookie" class="btn ghost" data-i18n="cookie.clear">清除</button>
+      </div>
+    </div>
+    <div id="about" class="about"></div>
+  </section>
+</main>
+
+<div id="actionbar" class="actionbar hidden">
+  <span id="picked"></span>
+  <button id="download" class="primary" data-i18n="bar.download">下载选中</button>
+</div>
+
+<nav class="tabs">
+  <button data-view="search" class="on"><span data-i18n="tab.search">搜索</span></button>
+  <button data-view="downloads"><span data-i18n="tab.downloads">下载</span><span id="badge" class="badge hidden"></span></button>
+  <button data-view="settings"><span data-i18n="tab.settings">设置</span></button>
+</nav>
+
+<div id="toast" class="toast hidden"></div>
+
+<script>
+  (() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+
+  // ---- 界面文字：中英两份。后台（Python）那边提示用的语言和这里保持一致，由设置里的 lang 决定 ----
+  const T = {
+    zh: {
+      'dir': '下载/netease',
+      'title.app': '网易云音乐下载', 'title.search': '网易云音乐下载', 'title.tracks': '专辑曲目', 'title.downloads': '下载', 'title.settings': '设置',
+      'aria.back': '返回', 'ph.search': '歌名 / 歌手 / 专辑', 'search.go': '搜索',
+      'kind.song': '歌曲', 'kind.album': '专辑',
+      'hint.start': '输入关键词开始搜索。保存目录：手机「{dir}」',
+      'hint.albums': '「{kw}」第 1 页，共 {n} 张专辑。点一张可以看它的曲目',
+      'hint.albums1': '「{kw}」第 1 页，只有 1 张专辑。点开可以看它的曲目',
+      'hint.songs': '「{kw}」第 1 页，共 {n} 条。勾选后点「下载选中」',
+      'hint.songs1': '「{kw}」第 1 页，只有 1 条。勾选后点「下载选中」',
+      'hint.loaded': '已经加载 {n} 条',
+      'more.load': '加载更多', 'more.end': '已经到底了',
+      'tracks.pickAll': '全选', 'tracks.downloadAll': '下载整张', 'tracks.loading': '正在取曲目…',
+      'tracks.count': '{name} · {singer} · 共 {n} 首', 'tracks.count1': '{name} · {singer} · 共 1 首',
+      'dl.hint': '文件保存在手机的「{dir}」目录，专辑会各建一个文件夹。',
+      'dl.stop': '停止', 'dl.clear': '清除已结束',
+      'set.skip': '无视下不了的歌', 'set.vipNote': '（没有登录时建议打开）',
+      'set.lyrics': '保存歌词', 'set.cover': '封面写进音频文件', 'set.quality': '音质',
+      'q.auto': '自动（优先 320k）', 'q.flac': 'FLAC 无损',
+      'set.lang': '界面语言 / Language', 'lang.auto': '跟随系统',
+      'cookie.title': '登录 Cookie',
+      'cookie.desc': '下载 VIP 歌曲需要。在电脑浏览器登录 music.163.com，按 F12 → Network，随便点开一个请求，复制 Request Headers 里整行 Cookie 的值。只保存在手机上。',
+      'cookie.ph': '粘贴 Cookie…', 'cookie.save': '保存 Cookie', 'cookie.clear': '清除',
+      'bar.download': '下载选中', 'bar.picked': '已选 {n} 首', 'bar.pick': '勾选要下载的歌曲',
+      'tab.search': '搜索', 'tab.downloads': '下载', 'tab.settings': '设置',
+      'state.queued': '等待中', 'state.running': '下载中', 'state.done': '完成',
+      'state.partial': '部分失败', 'state.failed': '失败', 'state.stopped': '已停止',
+      'tasks.empty': '还没有下载任务', 'list.empty': '这里什么都没有', 'join': '、',
+      'tag.unlicensed': '无版权',
+      'login.yes': '已登录', 'login.no': '未登录', 'login.error': '后台出错',
+      'login.name': '已登录：{name}', 'login.expired': 'Cookie 已失效',
+      'toast.queuedSong': '已加入下载队列：{n} 首', 'toast.queuedSong1': '已加入下载队列：1 首',
+      'toast.queuedAlbum': '已加入下载队列：{n} 张专辑', 'toast.queuedAlbum1': '已加入下载队列：1 张专辑',
+      'toast.none': '没有可下载的条目', 'toast.stop': '当前这一项下完就停',
+      'cookie.first': '先粘贴 Cookie', 'cookie.saved': 'Cookie 已保存', 'cookie.cleared': '已清除 Cookie',
+      'about': '安卓版 v{v} · 文件保存在「{dir}」',
+      'e.noBridge': '页面不在应用里打开，没法调用后台', 'e.badReply': '后台返回了看不懂的内容',
+      'e.failed': '操作失败', 'e.slow': '后台太慢，没有回应',
+      'e.search': '搜索失败：{msg}', 'e.tracks': '取专辑曲目失败：{msg}', 'e.enqueue': '加入下载队列失败：{msg}',
+      'e.save': '保存失败：{msg}', 'e.boot': '后台没有启动成功：{msg}',
+    },
+    en: {
+      'dir': 'Download/netease',
+      'title.app': 'NetEase Music Downloader', 'title.search': 'NetEase Music Downloader', 'title.tracks': 'Album tracks', 'title.downloads': 'Downloads', 'title.settings': 'Settings',
+      'aria.back': 'Back', 'ph.search': 'Song / artist / album', 'search.go': 'Search',
+      'kind.song': 'Songs', 'kind.album': 'Albums',
+      'hint.start': 'Type a keyword to search. Files are saved to {dir}',
+      'hint.albums': '"{kw}" - page 1, {n} albums. Tap one to see its tracks',
+      'hint.albums1': '"{kw}" - page 1, 1 album. Tap it to see its tracks',
+      'hint.songs': '"{kw}" - page 1, {n} results. Tick the songs you want and tap "Download selected"',
+      'hint.songs1': '"{kw}" - page 1, 1 result. Tick it and tap "Download selected"',
+      'hint.loaded': '{n} loaded so far',
+      'more.load': 'Load more', 'more.end': "That's everything",
+      'tracks.pickAll': 'Select all', 'tracks.downloadAll': 'Download album', 'tracks.loading': 'Loading tracks…',
+      'tracks.count': '{name} · {singer} · {n} tracks', 'tracks.count1': '{name} · {singer} · 1 track',
+      'dl.hint': 'Files are saved to {dir} on the phone. Each album gets its own folder.',
+      'dl.stop': 'Stop', 'dl.clear': 'Clear finished',
+      'set.skip': "Skip songs you can't download", 'set.vipNote': '(recommended when not logged in)',
+      'set.lyrics': 'Save lyrics', 'set.cover': 'Embed cover in audio files', 'set.quality': 'Quality',
+      'q.auto': 'Auto (320k preferred)', 'q.flac': 'FLAC (lossless)',
+      'set.lang': '界面语言 / Language', 'lang.auto': 'System',
+      'cookie.title': 'Login Cookie',
+      'cookie.desc': 'Needed for VIP songs. On a computer, log in to music.163.com, press F12 → Network, open any request and copy the whole Cookie value under Request Headers. It never leaves this phone.',
+      'cookie.ph': 'Paste Cookie…', 'cookie.save': 'Save Cookie', 'cookie.clear': 'Clear',
+      'bar.download': 'Download selected', 'bar.picked': '{n} selected', 'bar.pick': 'Tick the songs to download',
+      'tab.search': 'Search', 'tab.downloads': 'Downloads', 'tab.settings': 'Settings',
+      'state.queued': 'Queued', 'state.running': 'Downloading', 'state.done': 'Done',
+      'state.partial': 'Partly failed', 'state.failed': 'Failed', 'state.stopped': 'Stopped',
+      'tasks.empty': 'No downloads yet', 'list.empty': 'Nothing here', 'join': ', ',
+      'tag.unlicensed': 'N/A',
+      'login.yes': 'Logged in', 'login.no': 'Not logged in', 'login.error': 'Backend error',
+      'login.name': 'Logged in: {name}', 'login.expired': 'Cookie expired',
+      'toast.queuedSong': 'Added to downloads: {n} songs', 'toast.queuedSong1': 'Added to downloads: 1 song',
+      'toast.queuedAlbum': 'Added to downloads: {n} albums', 'toast.queuedAlbum1': 'Added to downloads: 1 album',
+      'toast.none': 'Nothing to download', 'toast.stop': 'Stopping after the current item',
+      'cookie.first': 'Paste the Cookie first', 'cookie.saved': 'Cookie saved', 'cookie.cleared': 'Cookie cleared',
+      'about': 'Android v{v} · Files are saved to {dir}',
+      'e.noBridge': "This page isn't running inside the app, so it can't reach the backend",
+      'e.badReply': 'The backend sent something unreadable',
+      'e.failed': 'Failed', 'e.slow': 'The backend took too long to respond',
+      'e.search': 'Search failed: {msg}', 'e.tracks': "Couldn't load the tracks: {msg}", 'e.enqueue': "Couldn't add to downloads: {msg}",
+      'e.save': "Couldn't save the setting: {msg}", 'e.boot': "The backend didn't start: {msg}",
+    },
+  };
+  let lang = document.documentElement.lang === 'en' ? 'en' : 'zh';     // 开头先跟着系统语言，hello 回来后按设置改
+  const L = (key, args) => String(T[lang][key] ?? T.zh[key] ?? key)
+    .replace(/\{(\w+)\}/g, (m, name) => (args && args[name] != null ? args[name] : m));
+  const fmt = {
+    time: (s) => `${String(Math.floor((s || 0) / 60)).padStart(2, '0')}:${String((s || 0) % 60).padStart(2, '0')}`,
+    size: (n) => (!n ? '-' : n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))}KB` : `${(n / 1048576).toFixed(1)}MB`),
+  };
+
+  // ---- 和后台（Python）通信：所有调用都是立即返回的，耗时操作靠轮询 ----
+  function call(method, args) {
+    const bridge = window.NativeBridge;
+    if (!bridge) throw new Error(L('e.noBridge'));
+    const res = JSON.parse(bridge.call(method, JSON.stringify(args || {})));
+    if (!res || typeof res.ok !== 'boolean') throw new Error(L('e.badReply'));
+    if (!res.ok) throw new Error(res.error || L('e.failed'));
+    return res;
+  }
+
+  const state = {
+    settings: null, version: '', searchId: null, kind: 'song',
+    page: 0, finished: false, items: [],          // 搜索结果
+    album: null, trackItems: [],                  // 当前打开的专辑和它的曲目
+    picked: new Set(),                            // 搜索结果里勾选的歌曲 id
+    trackPicked: new Set(),
+    jobs: new Map(), tasks: [], tasksActive: false, polling: null, view: 'search',
+    account: undefined, accounting: false,        // 登录账号：没问过是 undefined；'' 表示 Cookie 已失效；false 表示没问到
+  };
+  const key = (item) => item.id || `#${item.index}`;
+  const currentList = () => (state.view === 'tracks' ? state.trackItems : state.items);
+  const currentPicked = () => (state.view === 'tracks' ? state.trackPicked : state.picked);
+
+  let toastTimer = null;
+  function toast(text, long) {
+    $('toast').textContent = text;
+    $('toast').classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => $('toast').classList.add('hidden'), long ? 5000 : 2200);
+  }
+
+  // ---- 轮询：把搜索任务的结果交回去，同时刷新下载队列 ----
+  function waitJob(job) {
+    return new Promise((resolve, reject) => {
+      state.jobs.set(job, { resolve, reject, since: Date.now() });
+      startPolling();
+    });
+  }
+  function startPolling() {
+    if (state.polling) return;
+    state.polling = setInterval(poll, 400);
+    poll();
+  }
+  function stopPolling() {
+    clearInterval(state.polling);
+    state.polling = null;
+  }
+  function poll() {                                // 一进来就问一次：刚加入队列时 tasksActive 还是 false，不能据此不问
+    let res;
+    try {
+      res = call('poll', { jobs: [...state.jobs.keys()] });
+    } catch (e) {
+      for (const w of state.jobs.values()) w.reject(e);
+      state.jobs.clear();
+      stopPolling();
+      toast(e.message, true);
+      return;
+    }
+    for (const [job, r] of Object.entries(res.jobs)) {
+      const w = state.jobs.get(job);
+      if (!w) continue;
+      state.jobs.delete(job);
+      if (r.ok) w.resolve(r.data); else w.reject(new Error(r.error));
+    }
+    for (const [job, w] of state.jobs) {          // 2 分钟还没回来的任务当作失败，免得一直转
+      if (Date.now() - w.since > 120000) { state.jobs.delete(job); w.reject(new Error(L('e.slow'))); }
+    }
+    renderTasks(res.tasks);
+    state.tasksActive = res.active;
+    if (!state.jobs.size && !res.active) stopPolling();
+  }
+
+  // ---- 登录状态：右上角的小标签。存了 Cookie 还得问一次接口，才知道是「已登录：昵称」还是「Cookie 已失效」 ----
+  function renderLogin() {
+    const s = state.settings;
+    if (!s) return;
+    let text = L('login.yes'), cls = 'on';
+    if (!s.cookie_saved) { text = L('login.no'); cls = ''; }
+    else if (state.account === '') { text = L('login.expired'); cls = 'bad'; }
+    else if (state.account) text = L('login.name', { name: state.account });
+    $('login').textContent = text;
+    $('login').className = 'chip ' + cls;
+    $('vip-note').textContent = s.logged_in ? '' : (lang === 'en' ? ' ' : '') + L('set.vipNote');     // 英文里括号前要空一格
+  }
+  async function checkAccount() {
+    if (state.accounting) return;
+    state.accounting = true;
+    try {
+      state.account = (await waitJob(call('account', {}).job)).name || '';
+    } catch (e) {
+      state.account = false;                       // 问不到接口（没网之类）：先按已登录显示
+    }
+    state.accounting = false;
+    renderLogin();
+  }
+
+  // ---- 搜索结果 / 专辑曲目 ----
+  function row(item, kind) {
+    const li = document.createElement('li');
+    li.className = 'item';
+    li.dataset.key = key(item);
+    if (kind === 'album') {
+      li.innerHTML = `<div class="row"><div class="text"><div class="name">${esc(item.name)}</div>
+        <div class="sub">${esc(item.singer)}${item.date ? ' · ' + esc(item.date) : ''}</div></div><span class="arrow">›</span></div>`;
+      li.querySelector('.row').onclick = () => openAlbum(item);
+      return li;
+    }
+    // 大小一列和电脑版同一个算法（netease.py 的 size_key）：指定了音质按那一档算，auto 按 128k 算
+    const sizes = item.sizes || {}, picked = (state.settings || {}).quality;
+    const size = sizes[['flac', '320', '128'].includes(picked) ? picked : '128'];
+    const tag = item.unavailable ? `<span class="tag off">${esc(L('tag.unlicensed'))}</span>`
+      : item.vip ? '<span class="tag">VIP</span>' : '';
+    li.innerHTML = `<label><input type="checkbox"><div class="text"><div class="name">${esc(item.label || item.name)}${tag}</div>
+      <div class="sub">${esc((item.singers || []).join(L('join')))}${item.album ? ' · ' + esc(item.album) : ''}</div></div>
+      <div class="meta"><div>${fmt.time(item.interval)}</div><div>${fmt.size(size)}</div></div></label>`;
+    const box = li.querySelector('input');
+    box.onchange = () => { box.checked ? currentPicked().add(key(item)) : currentPicked().delete(key(item)); updateBar(); };
+    box.checked = currentPicked().has(key(item));
+    return li;
+  }
+  function esc(text) {
+    return String(text ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function showList(listEl, items, kind, reset) {
+    if (reset) listEl.innerHTML = '';
+    else listEl.querySelector('.empty')?.remove();
+    if (!listEl.children.length && !items.length) {
+      listEl.innerHTML = `<li class="empty">${esc(L('list.empty'))}</li>`;
+    }
+    for (const item of items) listEl.appendChild(row(item, kind));
+  }
+  function setHint(text, isError) {
+    $('hint').textContent = text;
+    $('hint').classList.toggle('error', !!isError);
+  }
+  function showNote(data, reset) {                 // 列表下面那行说明：后台给的话用后台的（按当前语言），否则自己拼
+    if (data.empty) setHint(data.empty, true);
+    else if (data.note) setHint(data.note);
+    else if (reset) setHint(L(state.kind === 'album' ? (state.items.length === 1 ? 'hint.albums1' : 'hint.albums')
+                                                    : (state.items.length === 1 ? 'hint.songs1' : 'hint.songs'),
+                             { kw: $('kw').value.trim(), n: state.items.length }));
+    else setHint(L('hint.loaded', { n: state.items.length }));
+  }
+  function applyPage(data, listEl, kind, reset) {
+    if (reset) { state.items = data.items; state.picked.clear(); }
+    else state.items = state.items.concat(data.items);
+    state.page = data.page;
+    state.finished = data.finished;
+    showList(listEl, state.items, kind, reset);
+    listEl.classList.toggle('hidden', !state.items.length);
+    showNote(data, reset);
+    const more = $('more');
+    more.classList.toggle('hidden', !!data.empty);
+    more.disabled = state.finished;
+    more.textContent = state.finished ? L('more.end') : L('more.load');
+    updateBar();
+  }
+  async function search(text, page) {
+    const kind = state.kind;
+    const r = call(page > 1 ? 'page' : 'search', { text, kind, search_id: state.searchId, page });
+    state.searchId = r.search_id;
+    $('go').disabled = true;
+    $('more').disabled = true;
+    try {
+      const data = await waitJob(r.job);
+      if (r.search_id !== state.searchId) return;         // 期间又搜了别的，这个结果不要了
+      applyPage(data, $('results'), kind, page === 1);
+    } catch (e) {
+      if (page === 1) { state.items = []; state.picked.clear(); showList($('results'), [], kind, true); }
+      setHint(L('e.search', { msg: e.message }), true);
+      $('more').disabled = state.finished;
+    }
+    $('go').disabled = false;
+    updateBar();
+  }
+  async function refreshNote() {                    // 换了语言，列表下面那行说明也要换：后台留着缓存，重新问一次很快
+    const text = $('kw').value.trim();
+    if (!text || !state.items.length || !state.searchId) { setHint(L('hint.start', { dir: L('dir') })); return; }
+    try { showNote(await waitJob(call('page', { search_id: state.searchId, page: state.page }).job), state.page === 1); }
+    catch (e) { /* 换不了就算了，下次搜索会是新语言 */ }
+  }
+  function showTracksTitle() {
+    const a = state.album, n = state.trackItems.length;
+    $('tracks-title').textContent = n ? L(n === 1 ? 'tracks.count1' : 'tracks.count', { name: a.name, singer: a.singer, n }) : `${a.name} · ${a.singer}`;
+  }
+  async function openAlbum(album) {
+    state.album = album;
+    state.trackItems = []; state.trackPicked.clear();
+    showTracksTitle();
+    $('tracks').innerHTML = `<li class="empty">${esc(L('tracks.loading'))}</li>`;
+    showView('tracks');
+    history.pushState({ tracks: true }, '');
+    try {
+      const data = await waitJob(call('tracks', { album }).job);
+      if (state.album !== album) return;
+      state.trackItems = data.items;
+      showList($('tracks'), data.items, 'song', true);
+      showTracksTitle();
+    } catch (e) {
+      $('tracks').innerHTML = `<li class="empty">${esc(L('e.tracks', { msg: e.message }))}</li>`;
+    }
+    updateBar();
+  }
+  function leaveAlbum() {
+    if (state.view !== 'tracks') return;
+    state.album = null; state.trackItems = []; state.trackPicked.clear();
+    showView('search');
+    updateBar();
+  }
+
+  // ---- 下载 ----
+  function updateBar() {
+    const picked = currentPicked(), n = picked.size;
+    $('picked').textContent = n ? L('bar.picked', { n }) : L('bar.pick');
+    $('download').disabled = !n;
+    // 专辑列表没有勾选框（点开看曲目再选），所以那一屏不显示这栏
+    $('actionbar').classList.toggle('hidden', !(state.view === 'tracks' || (state.view === 'search' && state.kind !== 'album')));
+  }
+  function download(kind, items) {
+    try {
+      const r = call('download', { kind, items });
+      const n = r.task_ids.length;
+      toast(n ? L(kind === 'album' ? (n === 1 ? 'toast.queuedAlbum1' : 'toast.queuedAlbum') : (n === 1 ? 'toast.queuedSong1' : 'toast.queuedSong'), { n }) : L('toast.none'));
+      if (kind === 'song') { currentPicked().clear(); renderPicked(); }
+      startPolling();
+    } catch (e) { toast(L('e.enqueue', { msg: e.message }), true); }
+  }
+  function renderPicked() {
+    const picked = currentPicked();
+    for (const li of document.querySelectorAll('#results .item, #tracks .item')) {
+      const box = li.querySelector('input');
+      if (box) box.checked = picked.has(li.dataset.key);
+    }
+    updateBar();
+  }
+  function renderTasks(tasks) {
+    state.tasks = tasks;
+    const el = $('tasks');
+    el.innerHTML = tasks.length ? '' : `<li class="empty">${esc(L('tasks.empty'))}</li>`;
+    for (const t of tasks) {
+      const li = document.createElement('li');
+      li.className = 'item task';
+      const bad = t.state === 'failed' || t.state === 'partial';
+      const pct = t.total ? Math.min(100, Math.floor(t.done * 100 / t.total)) : 0;
+      li.innerHTML = `<div class="top"><div class="name">${esc(t.title)}</div>
+        <span class="state ${bad ? 'bad' : t.state === 'done' ? 'ok' : ''}">${esc(L('state.' + t.state))}</span></div>
+        ${t.message ? `<div class="msg">${esc(t.message)}</div>` : ''}
+        <div class="bar"><i style="width:${pct}%"></i></div>`;
+      el.appendChild(li);
+    }
+    const busy = tasks.filter((t) => t.state === 'queued' || t.state === 'running').length;
+    $('badge').textContent = busy;
+    $('badge').classList.toggle('hidden', !busy);
+    $('stop').disabled = !busy;
+    $('clear').disabled = !tasks.some((t) => ['done', 'partial', 'failed', 'stopped'].includes(t.state));
+  }
+
+  // ---- 语言 ----
+  function applyLang(next) {
+    lang = next;
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    document.title = L('title.app');
+    for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = L(el.dataset.i18n);
+    for (const el of document.querySelectorAll('[data-i18n-ph]')) el.placeholder = L(el.dataset.i18nPh);
+    for (const el of document.querySelectorAll('[data-i18n-aria]')) el.setAttribute('aria-label', L(el.dataset.i18nAria));
+    $('dl-hint').textContent = L('dl.hint', { dir: L('dir') });
+    $('more').textContent = state.finished ? L('more.end') : L('more.load');
+    $('title').textContent = L('title.' + (state.view === 'tracks' ? 'tracks' : state.view));
+    if (state.settings) {
+      renderLogin();
+      $('about').textContent = L('about', { v: state.version, dir: L('dir') });
+    }
+    if (state.view === 'tracks' && state.album) showTracksTitle();
+    rerender();
+    renderTasks(state.tasks);
+    refreshNote();
+  }
+
+  // ---- 视图切换 ----
+  function showView(name) {
+    state.view = name;
+    for (const v of ['search', 'tracks', 'downloads', 'settings']) $('view-' + v).classList.toggle('hidden', v !== name);
+    document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.view === name || (name === 'tracks' && b.dataset.view === 'search')));
+    $('back').classList.toggle('hidden', name !== 'tracks');
+    if (name !== 'tracks' && history.state && history.state.tracks) history.back();   // 离开曲目页时把浏览历史也对齐，免得返回键要多按一次
+    $('title').textContent = L('title.' + name);
+    if (name === 'downloads') { renderTasks(state.tasks); startPolling(); }
+    updateBar();
+  }
+
+  function rerender() {                              // 音质、语言变了之后，列表要重画（文件大小、歌手分隔符跟着变）
+    if (state.view === 'tracks') { if (state.trackItems.length) showList($('tracks'), state.trackItems, 'song', true); }
+    else if (state.items.length) showList($('results'), state.items, state.kind, true);
+    updateBar();
+  }
+
+  // ---- 设置 ----
+  function applySettings(s) {
+    const langChanged = !state.settings || state.settings.ui !== s.ui;
+    state.settings = s;
+    $('opt-skip').checked = !!s.skip_vip;
+    $('opt-lyrics').checked = !!s.lyrics;
+    $('opt-cover').checked = !!s.cover;
+    $('opt-quality').value = s.quality || 'auto';
+    $('opt-lang').value = s.lang || 'auto';
+    if (langChanged) applyLang(s.ui === 'en' ? 'en' : 'zh');
+    else renderLogin();
+    if (s.cookie_saved && state.account === undefined) checkAccount();     // 存了 Cookie 就问一次是谁登录了
+  }
+  function saveSetting(change) {
+    if ('cookie' in change) state.account = undefined;                       // 换了 Cookie，登录状态要重新问
+    try { applySettings(call('settings_set', change)); }
+    catch (e) { toast(L('e.save', { msg: e.message }), true); }
+  }
+
+  // ---- 事件 ----
+  $('search-form').onsubmit = (e) => {
+    e.preventDefault();
+    $('kw').blur();                               // 提交后把键盘收起来，好看到结果
+    const text = $('kw').value.trim();
+    if (text) search(text, 1);
+  };
+  document.querySelectorAll('.segmented button').forEach((b) => b.onclick = () => {
+    if (b.dataset.kind === state.kind) return;
+    state.kind = b.dataset.kind;
+    document.querySelectorAll('.segmented button').forEach((x) => x.classList.toggle('on', x === b));
+    const text = $('kw').value.trim();
+    if (text) search(text, 1);
+  });
+  $('more').onclick = () => { const text = $('kw').value.trim(); if (text && !state.finished) search(text, state.page + 1); };
+  $('download').onclick = () => {
+    const picked = currentPicked();
+    const items = currentList().filter((i) => picked.has(key(i)));
+    download('song', items);
+  };
+  $('pick-all').onclick = () => {
+    const all = state.trackPicked.size === state.trackItems.length;
+    state.trackPicked.clear();
+    if (!all) for (const i of state.trackItems) state.trackPicked.add(key(i));
+    renderPicked();
+  };
+  $('download-album').onclick = () => download('album', [state.album]);
+  $('back').onclick = () => {                       // 从专辑曲目退回搜索结果，顺便把浏览历史也对齐
+    if (history.state && history.state.tracks) history.back(); else leaveAlbum();
+  };
+  window.onpopstate = leaveAlbum;                 // 安卓的返回键：WebView 后退时会触发
+  $('stop').onclick = () => { try { call('stop', {}); toast(L('toast.stop')); } catch (e) { toast(e.message, true); } };
+  $('clear').onclick = () => { try { renderTasks(call('tasks_clear', {}).tasks); } catch (e) { toast(e.message, true); } };
+  document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => showView(b.dataset.view));
+  $('opt-skip').onchange = (e) => {
+    saveSetting({ skip_vip: e.target.checked });
+    const text = $('kw').value.trim();
+    if (text && state.items.length) search(text, 1);       // 这个开关决定搜索结果里有没有下不了的歌
+  };
+  $('opt-lyrics').onchange = (e) => saveSetting({ lyrics: e.target.checked });
+  $('opt-cover').onchange = (e) => saveSetting({ cover: e.target.checked });
+  $('opt-quality').onchange = (e) => { saveSetting({ quality: e.target.value }); rerender(); };
+  $('opt-lang').onchange = (e) => saveSetting({ lang: e.target.value });
+  $('save-cookie').onclick = () => {
+    const value = $('opt-cookie').value.trim();
+    if (!value) return toast(L('cookie.first'));
+    saveSetting({ cookie: value });
+    $('opt-cookie').value = '';
+    toast(L('cookie.saved'));
+  };
+  $('clear-cookie').onclick = () => { saveSetting({ cookie: '' }); $('opt-cookie').value = ''; toast(L('cookie.cleared')); };
+
+  // ---- 启动 ----
+  applyLang(lang);                                  // 先按系统语言把文字换好，后台起来后 applySettings 会再按设置改一次
+  $('go').disabled = true;
+  try {
+    const hello = call('hello', {});
+    state.version = hello.version;
+    applySettings(hello.settings);
+    $('go').disabled = false;
+  } catch (e) {
+    setHint(L('e.boot', { msg: e.message }), true);
+    $('login').textContent = L('login.error');
+  }
+  if (state.view === 'downloads') startPolling();
+  updateBar();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 启动图标的前景：一张白色的圆盘，中间挖出一个三角（露出底下的红色），看着像个播放键。画在自适应图标中央的安全区里 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M54,24 a30,30 0 1,0 0.01,0 Z M46,40 L68,54 L46,68 Z" />
+</vector>
