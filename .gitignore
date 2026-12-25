@@ -30,6 +30,24 @@ android/**/build/
 *.apk
 *.aab
 
+# iOS：下载来的 Python 运行时、生成的工程、图标和构建产物
+# （都不进仓库，构建前由 ios/Scripts/prepare.sh 和 XcodeGen 生成）
+ios/.build/
+ios/build/
+ios/build-device/
+ios/out/
+ios/ipa/
+ios/dist/
+ios/build.log
+ios/ipa-build.log
+ios/mock.log
+ios/mock.pid
+ios/*.xcresult
+ios/NeteaseDownloader.xcodeproj/
+ios/NeteaseDownloader/Info.plist
+ios/NeteaseDownloader/Assets.xcassets/AppIcon.appiconset/*.png
+*.ipa
+
 # Python
 __pycache__/
 *.py[cod]

@@ -1,10 +1,11 @@
-"""手机界面用的接口层（安卓版）。
+"""手机界面用的接口层，安卓和 iOS 共用。
 
-网页（assets/ui/index.html）只通过应用壳子的桥接调用 handle(方法名, 参数 JSON 字符串)，拿回结果 JSON 字符串。
+网页（安卓的 assets/ui/index.html，iOS 用的是同一个文件）只通过应用壳子的桥接调用 handle(方法名, 参数 JSON 字符串)，拿回结果 JSON 字符串。
 搜索、下载这类耗时操作都交给后台线程，handle 立即返回；网页再用 poll 轮询结果，所以桥接线程从不会被网络请求占住。
 搜索、下载、写标签的真正逻辑都在 netease.py 里（构建时从仓库根目录拷进来），这里只做转接。
 
-和系统打交道的地方走 Chaquopy 的 Java 互操作（java.jclass）：问系统语言、把下好的文件搬进「下载」目录（Saver.java）。
+和系统打交道的只有两处，各平台各自实现：问系统语言、把下好的文件搬进用户能看到的目录。
+安卓走 Chaquopy 的 Java 互操作（java.jclass，Saver.java 负责存文件），iOS 走壳子建好的 ios_host 模块（见 ios/ 目录）。
 
 界面语言由设置里的 lang 决定（auto 跟随手机系统语言），交给 netease.py 的 set_language()。
 任务的状态和结果都存成语言无关的代号和数字，说明文字每次按当前语言生成，所以切换语言后「下载」页的旧任务也跟着变。
@@ -19,23 +20,54 @@ import sys
 import threading
 import time
 import traceback
+import urllib.parse
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 
 import netease as q
 
+# 自动化测试用：应用带着环境变量 NETEASE_API_BASE 启动时（iOS 的界面测试由测试工具设，平时没有这个变量），把网易云的各个接口地址
+# 换成这个地址 + 原来的路径（ios/Scripts/mock_api.py，一个本地写的替身服务）。真实接口的直链和封面是 http、netease.py 会换成 https，
+# 替身只有 http，所以这两处再换回来
+_MOCK = os.environ.get("NETEASE_API_BASE", "").rstrip("/")
+if _MOCK:
+    _secure, _plain = ("https://" + urllib.parse.urlsplit(_MOCK).netloc, "http://" + urllib.parse.urlsplit(_MOCK).netloc)
+    q.SEARCH_APIS = tuple((_MOCK + urllib.parse.urlsplit(url).path, rich) for url, rich in q.SEARCH_APIS)
+    for _name in ("DETAIL_URL", "PLAYER_URL", "LYRIC_URL", "ALBUM_URL", "ACCOUNT_URL"):
+        setattr(q, _name, _MOCK + urllib.parse.urlsplit(getattr(q, _name)).path)
+    _request = q._request
+
+    def _downgraded(url, *args, **kwargs):
+        return _request(url.replace(_secure, _plain), *args, **kwargs)
+
+    q._request = _downgraded
+    _play_url = q.NetEase.play_url
+
+    def _play(self, song, quality="auto"):
+        # 音频文件是 fetch() 自己发请求下的，不经过 _request，所以直链要在这里换回 http
+        stream = _play_url(self, song, quality)
+        if stream:
+            stream.url = stream.url.replace(_secure, _plain)
+        return stream
+
+    q.NetEase.play_url = _play
+
 try:
     from java import jclass          # Chaquopy 的 Java 互操作；在电脑上测试时用假的 java 模块顶替
 except ImportError:
     jclass = None
+try:
+    import ios_host                  # iOS 的壳子启动 Python 时建好的模块：documents_dir、system_language()；别的环境里没有它
+except ImportError:
+    ios_host = None
 
 VERSION = "1.0.0"
-FOLDER = "netease"                   # 「下载」目录下放歌曲的文件夹名（和 Saver.java 里的 ROOT 一致）
-HOME = os.environ["HOME"]            # 应用私有目录（安卓上是 Chaquopy 设的环境变量），卸载应用时一并清掉
+FOLDER = "netease"                   # 歌曲文件夹的名字：安卓在「下载」目录下（和 Saver.java 里的 ROOT 一致），iOS 在「文件」App 里应用的文稿目录下
+HOME = os.environ["HOME"]            # 应用私有目录（安卓上是 Chaquopy 设的环境变量，iOS 上由壳子设好），卸载应用时一并清掉
 SETTINGS = os.path.join(HOME, "settings.json")
 COOKIE = os.path.join(HOME, "cookie.txt")
-STAGING = os.path.join(HOME, "staging")     # 先下到这里，写完标签再搬进「下载」目录
+STAGING = os.path.join(HOME, "staging")     # 先下到这里，写完标签再搬进用户能看到的目录
 DEFAULTS = {"skip_vip": False, "lyrics": False, "cover": False, "quality": "auto", "lang": "auto"}
 LANGS = ("auto", "zh", "en")
 SONG_FIELDS = tuple(q.Song.__dataclass_fields__)
@@ -115,12 +147,14 @@ def api():
 
 
 def _apply_language():
-    """让 netease.py 按设置的语言出提示。"auto" 时跟着手机的系统语言：手机上没有 LANG 这类环境变量，安卓问 Java。"""
+    """让 netease.py 按设置的语言出提示。"auto" 时跟着手机的系统语言：手机上没有 LANG 这类环境变量，安卓问 Java，iOS 问壳子。"""
     lang = _settings.get("lang", "auto")
     if lang == "auto":
         try:
             if jclass is not None:
                 lang = str(jclass("java.util.Locale").getDefault().getLanguage()) or "auto"
+            elif ios_host is not None:
+                lang = str(ios_host.system_language() or "") or "auto"
         except Exception:
             lang = "auto"
     q.set_language(lang)
@@ -290,9 +324,39 @@ class _NoJava:
         return q.t("这个环境里没有安卓接口", "No Android API in this environment")
 
 
+def _ios_save(src, name, subdir):
+    """iOS：把下好的文件搬进「文件」App 里应用的 netease 文件夹（应用的文稿目录下的 netease，专辑各建子文件夹）。
+    同名的文件不覆盖，照安卓媒体库的样子加 (2)。返回值和 Saver.java 一样：成功是空串，失败是代号，冒号后面跟补充信息。"""
+    root = str(getattr(ios_host, "documents_dir", "") or "")
+    if not root:
+        return "not_ready"
+    if not os.path.isfile(src):
+        return "missing:" + name
+    folder = os.path.join(root, FOLDER)
+    if subdir:
+        folder = os.path.join(folder, subdir)
+    try:
+        os.makedirs(folder, exist_ok=True)
+    except OSError:
+        return "create_failed:" + name
+    stem, ext = os.path.splitext(name)
+    target, n = os.path.join(folder, name), 1
+    while os.path.lexists(target):
+        n += 1
+        target = os.path.join(folder, f"{stem} ({n}){ext}")
+    try:
+        shutil.move(src, target)
+    except OSError as e:
+        return f"io:{e}"
+    return ""
+
+
 def _publish(path, subdir):
-    """把下载好的一个文件搬进「下载/netease」；返回 (文件名, 出错原因)，成功时原因为空串。"""
+    """把下载好的一个文件搬进用户能看到的目录（安卓的「下载/netease」，iOS 是「文件」App 里应用的 netease 文件夹）；
+    返回 (文件名, 出错原因)，成功时原因为空串。"""
     name = os.path.basename(path)
+    if ios_host is not None:
+        return name, _ios_save(path, name, subdir)
     # .lrc 不能报成 text/plain：媒体库会认为类型和后缀对不上，硬给文件名补上 .txt。
     # 歌词没有时间轴时 netease.py 本来就存成 .txt，这种按文本报没关系（后缀已经是对的）
     mime = ("audio/mpeg" if name.endswith(".mp3") else "audio/flac" if name.endswith(".flac") else
@@ -363,11 +427,11 @@ def _work():
 
 
 def _download(task):
-    """下载一项并把文件搬进「下载」目录；返回 (状态, 结果, 保存下来的文件名)。结果里的代号见 _message。"""
+    """下载一项并把文件搬进用户能看到的目录；返回 (状态, 结果, 保存下来的文件名)。结果里的代号见 _message。"""
     folder = os.path.join(STAGING, task["id"])
     shutil.rmtree(folder, ignore_errors=True)
     os.makedirs(folder)
-    sub = ""                                  # 专辑在「下载/netease」里的子文件夹
+    sub = ""                                  # 专辑在歌曲文件夹里的子文件夹
     try:
         if task["kind"] == "album":
             album = q.Album(**task["item"])
@@ -392,24 +456,28 @@ def _download(task):
     return _album_result(result, sub, saved)
 
 
-# Saver.java 返回的是语言无关的代号（见那里的注释），文字在这里按界面语言生成
+# Saver.java（安卓）和 _ios_save（iOS）返回的是语言无关的代号（见那里的注释），文字在这里按界面语言生成
 SAVE_ERRORS = {
     "not_ready": ("应用还没初始化完", "the app isn't ready yet"),
     "missing": ("找不到下好的文件", "the downloaded file is missing"),
-    "create_failed": ("没法在「下载」目录里创建", "can't create it in the Downloads folder"),
+    "create_failed": (("没法在 netease 文件夹里创建", "can't create it in the netease folder") if ios_host is not None
+                      else ("没法在「下载」目录里创建", "can't create it in the Downloads folder")),
     "open_failed": ("打不开输出流", "can't open the output stream"),
     "io": ("写入时出错", "write error"),
 }
 
 
 def _folder(sub=""):
-    """下载目录的说法：「下载/netease」，sub 是专辑的子文件夹。"""
+    """歌曲文件夹的说法，随平台变：安卓是公开的「下载/netease」，iOS 是「文件」App 里应用的 netease 文件夹。sub 是专辑的子文件夹。"""
+    if ios_host is not None:
+        return q.t(f"「文件」App 的 {FOLDER}/{sub}" if sub else f"「文件」App 的 {FOLDER} 文件夹",
+                   f"{FOLDER}/{sub} in the Files app" if sub else f"{FOLDER} in the Files app")
     path = f"{FOLDER}/{sub}" if sub else FOLDER
     return q.t(f"「下载/{path}」", f"Download/{path}")
 
 
 def _save_target():
-    return q.t("「下载」目录", "the Downloads folder")
+    return q.t("「文件」App", "the Files app") if ios_host is not None else q.t("「下载」目录", "the Downloads folder")
 
 
 def _save_reason(cause):
@@ -499,7 +567,8 @@ def _message(task):
         return q.t("没有下载到任何文件", "Nothing was downloaded")
     if code == "save":
         why = result["name"] + q.t("：", ": ") + _save_reason(result["cause"])
-        return q.t(f"保存到{_save_target()}失败：{why}", f"Couldn't save to {_save_target()}: {why}")
+        target, gap = _save_target(), "" if ios_host is None else " "     # 「文件」App 和「失败」之间空一格，「下载」目录后面不用
+        return q.t(f"保存到{target}{gap}失败：{why}", f"Couldn't save to {target}: {why}")
     return q.t(f"出错了：{detail}", f"Something went wrong: {detail}")
 
 
@@ -556,7 +625,7 @@ def _json(obj):
 
 
 def handle(method, args_json="{}"):
-    """Java 桥接的唯一入口：返回 JSON 字符串，形如 {"ok": true / false, ...}。"""
+    """应用壳子桥接的唯一入口：返回 JSON 字符串，形如 {"ok": true / false, ...}。"""
     try:
         fn = METHODS.get(method)
         if fn is None:
