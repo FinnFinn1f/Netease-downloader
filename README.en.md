@@ -1,0 +1,270 @@
+# NetEase Cloud Music Downloader
+
+[简体中文](README.md) | **English**
+
+A small Python tool: search NetEase Cloud Music for songs or albums, pick numbers to download them, and optionally save the lyrics and embed the cover art in the audio files. It comes as a graphical interface (`netease_gui.pyw`) and a command-line tool (`netease.py`).
+
+- **Zero dependencies**: Python's standard library only, no `pip install`
+- **Single songs or whole albums**
+- **Lyrics and cover art** on demand, with title, artist, album and track number written into the audio files
+- Quality selection (falls back automatically), paging, skipping files that are already downloaded, and resuming interrupted downloads from where they stopped
+- **Graphical interface**: double-click `netease_gui.pyw` if you'd rather not use the terminal
+- **Chinese and English**: the interface follows the system language by default (Chinese on Chinese systems, English elsewhere) and can be switched at any time
+
+> For personal study and sampling only - please support the artists. VIP songs need the login Cookie of your own account, and whether they can be downloaded depends on that account's privileges.
+
+## Requirements
+
+Python 3.8 or newer (Windows / macOS / Linux). On Windows, double-clicking `netease.py` starts the interactive mode.
+
+The graphical interface uses tkinter, which ships with Python: it's included in the official Windows / macOS installers; a few Linux distributions package it separately (Debian / Ubuntu: `sudo apt install python3-tk`).
+
+## Graphical interface
+
+If you'd rather not use the terminal, double-click `netease_gui.pyw` (no black console window on Windows; `python netease_gui.pyw` works too).
+
+- Type a keyword and press Enter to search, pick "Songs" or "Albums", and page through with "Previous" / "Next"
+- **Double-click a row** to download it; or select several rows (hold `Ctrl` / `Shift`, `Ctrl+A` for all) and click "Download selected", or "Download this page"
+- The switches on top map one-to-one to the command-line options: skip undownloadable (`-s`), lyrics (`-l`), cover (`-c`), quality (`-q`), save-to folder (`-o`)
+- Searching and downloading run in the background, so you can keep searching and adding to the queue while downloading; the download queue and a log sit below, and the button in the bottom-right opens the save folder
+- "Stop" lets the current item finish, then cancels everything still queued
+- The login Cookie is read from `cookie.txt` next to the script as well; when it's loaded the title bar shows "Logged in: nickname", and an expired Cookie is pointed out and treated as logged out
+- The "Language" dropdown switches the interface language (System / 简体中文 / English) immediately, and remembers it in `netease_gui.json` in the same folder
+
+`netease_gui.pyw` must sit in the same folder as `netease.py`. Command-line arguments can pre-fill it, e.g. `python netease_gui.pyw 晴天 -s -o D:\Music` searches right away with those options (`-n` / `-f` / `-p` only matter to the command line and are ignored); `--lang zh` / `--lang en` pick the interface language.
+
+## Quick start
+
+The command-line usage (use the graphical interface above if you prefer). Messages follow the system language by default; here is what a Chinese system shows (English systems get English; add `--lang zh` or `--lang en` to fix one):
+
+```bash
+python netease.py
+```
+
+Then follow the prompts:
+
+```
+Enter a song / artist / album keyword (Enter or q to quit): 万能青年旅店
+
+"万能青年旅店" - page 1:
+
+#     Song                              Artist              Album                         Time  Size    Notes
+----------------------------------------------------------------------------------------------------------------
+1     大石碎胸口                        万能青年旅店        万能青年旅店 同名专辑         07:03 6.5MB
+2     杀死那个石家庄人                  万能青年旅店        万能青年旅店 同名专辑         05:44 5.3MB
+3     秦皇岛                            万能青年旅店        万能青年旅店 同名专辑         08:01 7.3MB
+4     十万嬉皮                          万能青年旅店        万能青年旅店 同名专辑         04:44 4.3MB
+5     河北墨麒麟                        万能青年旅店        冀西南林路行                  11:28 10.5MB
+6     揪心的玩笑与漫长的白日梦          万能青年旅店        万能青年旅店 同名专辑         05:35 5.1MB
+7     不万能的喜剧                      万能青年旅店        万能青年旅店 同名专辑         05:34 5.1MB
+8     山雀                              万能青年旅店        冀西南林路行                  03:18 3.0MB   VIP
+...
+
+Numbers to download (e.g. 1 / 1,3-5 / all)  n=next page  b=previous page  Enter=new search  q=quit: 3
+```
+
+| At the number prompt, type | Effect |
+| --- | --- |
+| `5` | Download #5 |
+| `1,3-5` | Download #1, 3, 4, 5 (commas, spaces or `、` as separators) |
+| `all` | Everything on the current page |
+| `n` / `b` | Next / previous page |
+| Enter | New search |
+| `q` | Quit |
+
+## Command line
+
+```bash
+python netease.py [keyword] [options]
+```
+
+| Option | Description |
+| --- | --- |
+| `keyword` | Search keyword, words separated by spaces; leave it out for interactive mode |
+| `-n, --numbers` | Numbers to download right away (e.g. `1`, `1,3-5`, `all`) without asking |
+| `-f, --first` | Same as `-n 1` |
+| `-p, --page` | Page of search results, default `1` (with `-s`: the page number after undownloadable songs are filtered out) |
+| `-q, --quality` | Audio quality: `auto` (default) / `128` / `320` / `flac` |
+| `-o, --output` | Output folder, default `./downloads` |
+| `-l, --lyrics` | Also save the lyrics |
+| `-c, --cover` | Embed the cover in the audio file (MP3 / FLAC) |
+| `-a, --album` | Search for and download whole albums |
+| `-s, --skip-vip` | Skip songs you can't download: hide them from the results (extra pages are fetched to fill the list back up to 20) and skip them when downloading albums |
+| `--cookie` / `--cookie-file` | Login Cookie, see below |
+| `--lang` | Interface language: `auto` (default, follows the system) / `zh` Chinese / `en` English |
+
+Examples:
+
+```bash
+python netease.py 万能青年旅店               # search, then pick numbers
+python netease.py 万能青年旅店 -f            # download the first result
+python netease.py 万能青年旅店 -n 1,3-5      # download #1, 3, 4, 5
+python netease.py 万能青年旅店 -f -s         # skip undownloadable songs, download the first one that works
+python netease.py 万能青年旅店 -l -c         # save the lyrics and embed the cover
+python netease.py 万能青年旅店 -q 320 -o D:\Music   # pick the quality and the output folder
+```
+
+Exit code: `0` all succeeded, `1` something failed to download, `2` bad arguments (e.g. an invalid selection). Handy for batch scripts.
+
+## Whole albums
+
+Either way works:
+
+```bash
+python netease.py -a 万能青年旅店          # -a searches for albums
+python netease.py album 万能青年旅店        # or prefix the keyword with "album " (专辑 works too)
+```
+
+The prefix also works in interactive mode; after using `-a`, prefix the keyword with "song " (or 歌曲) to search for songs again.
+
+```bash
+python netease.py -a 万能青年旅店 -f          # download the first album found
+python netease.py -a 万能青年旅店 -p 2        # page 2 of the album results
+```
+
+After picking an album its tracks are listed first (`VIP` means a logged-in account is needed), then downloaded one by one into a subfolder named "Artist - Album", with files named by track number. With `-c` every track gets the cover, plus its "track / total" number.
+
+```
+downloads/
+└── 万能青年旅店 - 万能青年旅店 同名专辑/
+    ├── 01. 万能青年旅店 - 狗尿馆.mp3
+    ├── 02. 万能青年旅店 - 不万能的喜剧.mp3
+    ├── 02. 万能青年旅店 - 不万能的喜剧.lrc
+    ├── 03. 万能青年旅店 - 揪心的玩笑与漫长的白日梦.mp3
+    └── ...
+```
+
+## Lyrics and cover art
+
+Add `-l` / `-c`; the two options are independent and work for singles and albums alike.
+
+| File | Description |
+| --- | --- |
+| `Artist - Song.lrc` | `-l`: lyrics with timestamps, loadable by players |
+| `Artist - Song.txt` | `-l`: when the API only provides plain text without timestamps, saved as txt |
+| Cover | `-c`: embedded in the audio file so players show it; no separate image file |
+
+About what gets written into the files:
+
+- The files NetEase serves carry no title or artist, so **title, artist and album are written on every download** (no `-c` needed)
+- When downloading an album, the track number is written too so players sort them in order
+- MP3 gets ID3v2.3 (UTF-16 with BOM), so Chinese shows correctly on Windows and in every player; FLAC gets standard VORBIS_COMMENT and PICTURE blocks
+- The cover is fetched at 800×800 (the originals can be several MB, so the image server scales them first)
+- Writing goes to a temporary file that replaces the original only on success, so a failure midway can't corrupt the downloaded audio
+- Files that are already there are left alone; running again with `-c` only adds the cover if the file has none (title and other tags already in the file are kept)
+- The rare file that isn't MP3 / FLAC (a podcast's m4a, say) is still downloaded; the song info just can't be written, and a line says so
+
+Lyrics are saved as UTF-8 with BOM so Windows players don't garble them.
+
+## Quality
+
+| Value | Description |
+| --- | --- |
+| `auto` (default) | Prefers 320k MP3, falls back to 128k without a notice |
+| `128` / `320` | 128k / 320k MP3; falls back automatically with a notice when unavailable |
+| `flac` | Lossless FLAC, needs a VIP account; falls back to 320k, then 128k, with a notice |
+
+The tool asks for the highest quality you want and NetEase lowers it to whatever your account can get, so when one quality is unavailable you simply end up with the best one available - a missing quality never fails the whole song.
+
+128k and 320k are both `.mp3` with the same file name: if a song was already downloaded in one quality, asking for the other says "File already exists" and skips it. Use another output folder if you want both.
+
+## Skip undownloadable songs
+
+Without a VIP account, add `-s` (`--skip-vip`) so you don't have to pick through songs you can't download:
+
+```bash
+python netease.py -s                       # interactive mode: only downloadable songs are listed
+python netease.py 万能青年旅店 -f -s       # download the first result that can be downloaded
+python netease.py -a 如也 陈粒 -f -s       # when downloading albums, skip the tracks you can't get
+```
+
+- **Undownloadable** means the current account can't get the full song: VIP or paid tracks, and tracks that are no longer licensed. The Notes column marks these `VIP` and `无版权` ("no license") respectively, and `-s` hides both
+- The mark is computed from the **current account's privileges**: logged out, VIP songs are all marked; once you're logged in with an account that can play them, they aren't marked any more and `-s` doesn't hide them
+- **Each page is still filled up to 20 songs**: when a page comes up short, the tool fetches a few more API pages concurrently to fill it, so you never get a half-empty list. Numbers and paging (`n` / `b` / `-p`) follow the filtered pages
+- Pages already fetched are kept, so paging back and forth doesn't re-request them
+- **Albums**: undownloadable tracks are skipped outright instead of being tried and failing one by one; the summary says "N skipped". File names keep the album's original order, so skipped tracks leave gaps in the numbering
+- If nothing on the album can be downloaded, no files are downloaded and the summary says so
+- Skipped tracks don't count as failures, so the exit code is still `0`
+
+## VIP songs and the Cookie
+
+Logged out, you can only download songs **without** the `VIP` mark. For VIP songs you need your own VIP account:
+
+1. Log in to [music.163.com](https://music.163.com) in a browser
+2. Press `F12` to open the developer tools, switch to **Network**, and reload the page
+3. Open any request to `music.163.com`, find `Cookie:` under **Request Headers**, and copy the whole value
+4. Save it as `cookie.txt` next to the script (loaded automatically), or pass `--cookie-file PATH` / `--cookie "..."`
+
+Seeing `Login Cookie loaded (account: your nickname)` at startup means it works (the only item that matters in it is `MUSIC_U`).
+
+> The Cookie is equivalent to your account's login credentials: don't hand it to anyone or commit it to a repository. It expires; when it has, startup says the Cookie has expired and you're treated as logged out (the title bar of the graphical interface marks it too) - just copy a fresh one.
+
+## Search rate limit
+
+NetEase rate-limits its search API: search too often in a short while and it answers "操作频繁，请稍候再试" (too many requests), and once it does, it stays that way for a good ten to twenty minutes. The song-detail, download-URL and lyric APIs aren't affected.
+
+The tool does a few things about this, so in normal use you'll rarely run into it:
+
+- One search fetches 100 songs (20 per page in the interface), so paging mostly needs no further requests
+- Pages already searched are kept in memory, so searching or paging the same keyword again makes no request
+- There are three search endpoints, and when one is rate-limited the tool moves to the next without you noticing; only when all three are limited does it say searching is too frequent - wait a while before searching again, since retrying only prolongs it
+
+## Where files go and how they're named
+
+| Content | Path |
+| --- | --- |
+| Single song | `downloads/Artist - Song.mp3` |
+| Album | `downloads/Artist - Album/01. Artist - Song.mp3` |
+
+- A song with a subtitle (Live, piano version, …) is written as "Song (subtitle)"; lossless files are `.flac`, otherwise the extension follows what the API says
+- Characters Windows doesn't allow in file names (`\ / : * ? " < > |`) are replaced with their full-width counterparts
+- A file that already exists is skipped, so after an interruption just run it again
+- Downloads go to a `.part` file first and are renamed when complete, so no half-finished audio is left behind
+- When a download is cut off, the part already downloaded is kept and the download resumes from there (up to 2 retries), so a hiccup in the network doesn't restart the whole song
+
+## FAQ
+
+**Double-clicking `netease_gui.pyw` does nothing**
+Run `python netease_gui.pyw` in a terminal to see the error. Usually `.pyw` isn't associated with Python (`pythonw.exe`); for a missing tkinter see "Requirements".
+
+**Files I downloaded earlier have no cover - how do I add it?**
+Run the same keyword again with `-c`. Existing audio is skipped and only the cover gets written; same for lyrics with `-l`.
+
+**Full song unavailable: VIP songs need the Cookie…**
+The song is marked `VIP` and you have no Cookie, or the Cookie has expired or the account lacks the privilege (without it the API only hands out a short trial clip, which the tool doesn't count as a successful download). See "VIP songs and the Cookie"; add `-s` to skip such songs altogether.
+
+**No download URL: possibly unlicensed or taken down**
+There's no usable audio for this song on NetEase any more - try another version.
+
+**A download failed: HTTP 403 / interrupted**
+Usually an expired link or an unstable network. Interrupted downloads resume from where they stopped, and only fail after 3 attempts in a row; try another network, what's already downloaded is skipped. A 403 usually means the link expired - run again to get a new one.
+
+**Search failed: too many searches in a row**
+See "Search rate limit" above. Wait a while before searching again.
+
+**Nothing found / Search API error**
+Try another keyword. If every keyword fails, NetEase has probably changed its API and the script needs an update.
+
+## API notes (for maintainers)
+
+The tool relies on the following NetEase Cloud Music web APIs. They change often; when something breaks, start here. All of them are form POSTs (or GETs) with `Referer: https://music.163.com/` and `os=pc; appver=2.9.63` in the Cookie:
+
+| Purpose | Endpoint |
+| --- | --- |
+| Search songs / albums | `music.163.com/api/cloudsearch/pc` (primary: 100 per page, results include file sizes and account privileges); fallbacks `api/search/get/web` and `api/search/get` (no sizes, a detail lookup is needed) |
+| Song details (sizes, cover, privileges) | `api/v3/song/detail` with `c=[{"id":…}]`, several songs per request |
+| Album tracks | `api/album/{id}?total=true` |
+| Download URL | `api/song/enhance/player/url/v1`, `level` is `standard` / `exhigh` / `lossless`; pass `encodeType=flac` - `aac` gets transcoded to m4a |
+| Lyrics | `api/song/lyric?id=…&lv=1&kv=1&tv=-1` |
+| Cover | `al.picUrl` from the song details, plus `?param=800y800` to have the image server scale it |
+| Account nickname | `api/nuser/account/get` |
+
+A few gotchas: a successful response has `code` `200`; a rate-limited search returns `code=405`; for a VIP song without the privilege the API doesn't error but returns a trial clip (`freeTrialInfo` is non-null); and `api/search/get/web` wraps around to the first results past the end, so the total count has to be checked first.
+
+## Disclaimer
+
+This tool is for learning and research only. Don't use what you download commercially or redistribute it. All audio, lyrics and images are copyrighted by NetEase Cloud Music and the respective rights holders.
+
+## License
+
+The code is open source under the [MIT license](LICENSE). The license covers only this tool's code, not any audio, lyrics or images downloaded with it.
