@@ -94,6 +94,10 @@
   /* iOS 的网页引擎有个老行为：字号不到 16px 的输入框一获得焦点，就把整个页面放大（之后也不缩回去：右边被裁掉，
      底栏沉到 home 指示条下面）。iOS 版里把能输入的控件字号定在 16px，它就不放大了；安卓的网页引擎没有这个行为，照旧 */
   .ios input, .ios select, .ios textarea { font-size: 16px; }
+  /* iOS 还会给下拉框套上系统样式（蓝色的字、系统的箭头），和这里的红色主题不搭：去掉系统样式，字色跟着页面走，箭头自己画一个 */
+  .ios select { color: inherit; -webkit-appearance: none; appearance: none; padding-right: 30px;
+    background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+                 no-repeat right 10px center; }
 
   .actionbar { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: var(--card); border-top: 1px solid var(--line); }
   .actionbar span { flex: 1; color: var(--sub); font-size: 13px; }

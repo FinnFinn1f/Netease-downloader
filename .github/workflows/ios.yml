@@ -1,7 +1,7 @@
 name: iOS
 
 # 在 GitHub 的 macOS 服务器上编译 iOS 版，在模拟器里跑界面测试（ios/NeteaseDownloaderUITests），再编出给真机用的安装包。
-# 跑测试的机器不一定连得上网易云（GitHub 的服务器在美国），所以界面测试主要对着本地的接口替身做（ios/Scripts/mock_api.py）。
+# 跑测试的机器在美国，匿名从那边搜网易云，出来的歌几乎都下不了（地区限制），所以界面测试主要对着本地的接口替身做（ios/Scripts/mock_api.py）。
 # 截图、应用存下来的文件、日志放在这次运行的附件 ios-simulator 里；安装包放在附件 ios-ipa 里。
 on:
   workflow_dispatch:

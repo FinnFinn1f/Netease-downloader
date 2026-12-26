@@ -160,14 +160,24 @@ def audio(song):
     return TONE * REPEATS
 
 
-def cover_png(rgb, size=64):
+def deflate_stored(data):
+    """不压缩的 deflate 流（整段原样存放的块）。不用 zlib.compress：它压出来的字节随 zlib 的版本和平台变，
+    在 Mac 上生成的封面拿到 Windows 上核对就对不上了；这样写出来的字节在哪儿都一样"""
+    blocks = b""
+    for start in range(0, len(data), 65535):
+        block = data[start:start + 65535]
+        blocks += bytes([start + 65535 >= len(data)]) + struct.pack("<HH", len(block), len(block) ^ 0xFFFF) + block
+    return b"\x78\x01" + blocks + struct.pack(">I", zlib.adler32(data) & 0xffffffff)
+
+
+def cover_png(rgb, size=16):
     """纯色方块 PNG：签名、IHDR、IDAT（每行开头一个「不过滤」的字节）、IEND。"""
     def chunk(kind, data):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
 
     header = struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)
     rows = (b"\x00" + bytes(rgb) * size) * size
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b"")
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", deflate_stored(rows)) + chunk(b"IEND", b"")
 
 
 COVERS = {101: cover_png((194, 14, 10)), 102: cover_png((165, 11, 8))}

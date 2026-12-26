@@ -78,7 +78,7 @@ You need JDK 17, the Android SDK (set the `ANDROID_HOME` environment variable, o
 
 The same interface and features as the Android app: the same mobile page, the same Python backend, and the very same `netease.py` for searching, downloading and tagging. Requires **iOS 15 or newer**.
 
-> This build has **only been tested in the iOS Simulator, never on a real iPhone**. The simulator tests also run on GitHub's servers, which are in the US and may not be able to reach NetEase Cloud Music, so they mostly run against a local stand-in for NetEase's API (the whole search → download → save flow is exercised; the songs just come from the stand-in). When the real API can be reached, the tests download one real song as well; otherwise that part is skipped. The real search and download code is the same file the desktop and Android versions use. If something goes wrong on a real device, please open an issue.
+> This build has **only been tested in the iOS Simulator, never on a real iPhone**. The simulator tests also run on GitHub's servers, which are in the US: NetEase's API can be reached from there, but for an anonymous request almost every result is marked VIP or unavailable (region restrictions) and can't be downloaded. So the tests mostly run against a local stand-in for NetEase's API (the whole search → download → save flow is exercised; the songs just come from the stand-in); the part that talks to the real API only checks that searching works, and downloads one real song only when a downloadable one turns up — otherwise it is skipped. The real search and download code is the same file the desktop and Android versions use. If something goes wrong on a real device, please open an issue.
 
 ### Installing
 
