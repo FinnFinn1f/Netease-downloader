@@ -52,8 +52,8 @@ cp "$ROOT/android/app/src/main/python/backend.py" "$BUILD/app/backend.py"
 cp "$ROOT/android/app/src/main/assets/ui/index.html" "$BUILD/web/index.html"
 
 # ---- 3. CA 证书
-# iOS 上的 Python 用自带的 OpenSSL，没有系统证书可用，所以带上 Mozilla 的证书包（certifi 里的 cacert.pem，
-# 它的开头就是 MPL 2.0 的许可说明）。应用启动时用 SSL_CERT_FILE 指给它。
+# iOS 上的 Python 用自带的 OpenSSL，没有系统证书可用，所以带上 Mozilla 的证书包（certifi 里的 cacert.pem，MPL 2.0 许可）。
+# 应用启动时用 SSL_CERT_FILE 指给它。
 if [ ! -s "$BUILD/app/cacert.pem" ]; then
   echo ">>> 取 CA 证书包（certifi）"
   if [ -z "$(ls "$BUILD"/certifi-*.whl 2>/dev/null)" ]; then
