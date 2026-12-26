@@ -67,9 +67,8 @@ final class SmokeUITests: XCTestCase {
         String(describing: control.value ?? "") == "1"
     }
 
-    // 这一行是不是当前账号下不了的（标着 VIP 或无版权）
-    private func blocked(_ control: XCUIElement) -> Bool {
-        let label = control.label
+    // 这一行的文字（歌名、标记、歌手、时长、大小连起来）是不是标着当前账号下不了的（VIP 或无版权）
+    private func blocked(_ label: String) -> Bool {
         return label.contains("VIP") || label.contains("N/A")
     }
 
@@ -78,6 +77,14 @@ final class SmokeUITests: XCTestCase {
         let result = XCTWaiter().wait(for: [expectation], timeout: timeout)
         if result != .completed { dump(what) }
         XCTAssertEqual(result, .completed, what)
+    }
+
+    // 等到查询至少有 count 个结果返回 true，等到超时返回 false；不报错，由调用的人决定怎么算。
+    // 「这个或那个出现了」要写成一个查询（label == %@ OR label == %@），别拆成两个期望交给 XCTWaiter：
+    // 那样它只在第一轮检查第二个期望，之后每轮只重复检查第一个，第二个等再久也等不到
+    private func reached(_ query: XCUIElementQuery, count: Int = 1, timeout: TimeInterval) -> Bool {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count >= %d", count), object: query)
+        return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
     }
 
     private func wait(_ element: XCUIElement, _ what: String, timeout: TimeInterval) {
@@ -248,9 +255,9 @@ final class SmokeUITests: XCTestCase {
     }
 
     // 连真实的网易云：搜一首不是 VIP、没被限制的歌下载。这台机器所在的网络连不上（GitHub 的服务器在美国）就跳过。
-    // 从那边连是连得上的，只是匿名搜出来的歌几乎都标着 VIP 或无版权（地区限制）：前 20 条里没有下得了的时候，照样拿第一首
-    // 点下载、等一小会儿，看它落在什么状态，然后跳过并写明原因 —— 没有真歌可下，这边验证不了真正的下载。
-    // 找到了能下的歌却迟迟下不完，也按跳过算：美国机房到网易 CDN 的线路可能极慢，这是网络的事，不是应用的。
+    // 从那边连是连得上的，只是匿名搜出来的歌几乎都标着 VIP 或无版权（地区限制）。前 20 条里没有下得了的时候，照样拿第一首
+    // 点下载：它应该马上被拒绝、在「下载」页上说明原因（这一步是验了的），然后跳过并写明 —— 没有真歌可下，这边验证不了
+    // 真正的下载。找到了能下的歌却迟迟下不完，也按跳过算：美国机房到网易 CDN 的线路可能极慢，这是网络的事。
     // 模拟器慢得敲不进字的时候同样跳过（前两个测试已经把打字走过一遍了）
     func test3RealNetEaseWhenItAnswers() throws {
         launch("en", "en_US", useStub: false)
@@ -262,41 +269,36 @@ final class SmokeUITests: XCTestCase {
             let failed = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Search failed")).firstMatch
             throw XCTSkip("NetEase didn't answer from this network: \(failed.exists ? failed.label : "no results")")
         }
-        // 搜出来的前几首里常有 VIP 和无版权的，挨个找第一首没标的；全是的话就拿第一首去试
-        let shown = min(Int(switches.count), 20)
-        let rows = (0..<shown).map { switches.element(boundBy: $0) }
-        let pick = rows.firstIndex { !blocked($0) }
-        let allBlocked = pick == nil
-        rows[pick ?? 0].tap()
+        // 搜出来的前几首里常有 VIP 和无版权的，挨个找第一首没标的；全是的话就拿第一首去试。
+        // 这些行的文字先记下来：离开搜索页之后就问不到它们了
+        let labels = (0..<min(Int(switches.count), 20)).map { switches.element(boundBy: $0).label }
+        let pick = labels.firstIndex { !blocked($0) }
+        switches.element(boundBy: pick ?? 0).tap()
         app.buttons["Download selected"].tap()
 
         tab("Downloads").tap()
-        let done = app.staticTexts["Done"], failed = app.staticTexts["Failed"]
-        let finished = NSPredicate(format: "exists == true")
-        let limit: TimeInterval = allBlocked ? 75 : 300
-        let outcome = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: finished, object: done),
-                                             XCTNSPredicateExpectation(predicate: finished, object: failed)],
-                                       timeout: limit)
-        let states = ["Queued", "Downloading", "Done", "Failed", "Stopped"].filter { app.staticTexts[$0].exists }
-        let note = failureNote()?.label ?? ""
-        if allBlocked {
-            dump("all results blocked; the first download after \(Int(limit)) s")
-            snap("09-real-download-en")
-            throw XCTSkip("NetEase answered, but all \(shown) results on the first page are marked VIP or unavailable for an anonymous request "
-                          + "from this network (region restrictions), so no real download could be checked here. The first one is \""
-                          + rows[0].label + "\"; after \(Int(limit)) s its download is in: \(states.joined(separator: ", "))"
-                          + (note.isEmpty ? "" : " - \(note)"))
-        }
-        snap("09-real-download-en")
-        if done.exists { return }                     // 真的下了一首
-        if failed.exists && ["VIP", "The logged-in account", "Probably unlicensed"].contains(where: { note.hasPrefix($0) }) {
-            throw XCTSkip("NetEase refused this song for an anonymous request (\(note)) - account or region restrictions")
-        }
-        if outcome == .timedOut {
+        let limit: TimeInterval = pick == nil ? 60 : 300
+        let ended = app.staticTexts.matching(NSPredicate(format: "label == %@ OR label == %@", "Done", "Failed"))
+        if !reached(ended, timeout: limit) {
+            let running = ["Queued", "Downloading"].filter { app.staticTexts[$0].exists }
             dump("the real download didn't finish")
-            throw XCTSkip("The real download was still running after \(Int(limit)) s (\(states.joined(separator: ", "))) - "
+            snap("09-real-download-en")
+            throw XCTSkip("The real download was still running after \(Int(limit)) s (\(running.joined(separator: ", "))) - "
                           + "NetEase's CDN is too slow from this network to finish a real download")
         }
-        XCTFail("The real download failed" + (note.isEmpty ? "" : ": \(note)"))
+        let note = failureNote()?.label ?? ""
+        snap("09-real-download-en")
+        if app.staticTexts["Done"].exists { return }               // 真的下了一首
+        // 没下成。原因得是「这首歌下不了」；别的原因（存不进「文件」App、链接出错之类）是要看的
+        guard ["VIP", "The logged-in account", "Probably unlicensed"].contains(where: { note.hasPrefix($0) }) else {
+            return XCTFail("The real download didn't succeed" + (note.isEmpty ? "" : ": \(note)"))
+        }
+        if pick == nil {
+            throw XCTSkip("NetEase answered, but all \(labels.count) results on the first page are marked VIP or unavailable for an anonymous "
+                          + "request from this network (region restrictions), so no real download could be checked here. Downloading the "
+                          + "first one (\"\(labels[0])\") was refused as expected: \(note)")
+        }
+        throw XCTSkip("NetEase refused a song it hadn't marked as restricted (\(note)) - account or region restrictions; "
+                      + "no real download could be checked here")
     }
 }
