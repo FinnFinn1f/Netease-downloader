@@ -42,15 +42,49 @@ xcrun simctl boot "$UDID" 2>/dev/null || true
 xcrun simctl bootstatus "$UDID" 2>&1 | tail -n 1
 
 echo ">>> 真实的网易云接口从这里连得上吗（只看一眼，不影响后面的）"
+# 顺带对第一条结果取一次直链、试读它开头的 64 KB：看这台机器能不能真的下歌（美国的机房有地区限制，多半下不了），
+# 以及取直链、读 CDN 各要多久。最多等两分钟，等不到就先走
 python3 - "$IOS/.." <<'PY'
-import os, sys
+import os, sys, threading, time, urllib.request
 sys.path.insert(0, os.path.abspath(sys.argv[1]))
 import netease as q
+
+api = q.NetEase()
 try:
-    songs = q.NetEase().search("Bandari")
+    songs = api.search("Bandari")
     print("连得上：%d 条结果，第一条是 %s" % (len(songs), songs[0].title if songs else "-"))
 except Exception as e:
     print("连不上：%r" % (e,))
+    sys.exit(0)
+seen = {}
+
+
+def probe(song):
+    started = time.monotonic()
+    try:
+        stream = api.play_url(song)
+        seen["取直链"] = "%.1f 秒 -> %s" % (time.monotonic() - started, "None" if stream is None else
+                                      ("试听片段 " if stream.trial else "") + stream.url[:52] + "…")
+        if stream is None:
+            return
+        started = time.monotonic()
+        req = urllib.request.Request(stream.url, headers={"User-Agent": q.UA, "Referer": q.REFERER})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            head = resp.read(64 * 1024)
+        seen["试读直链"] = "HTTP %s，%.1f 秒读到 %d 字节，整首 %s 字节" % (resp.status, time.monotonic() - started, len(head), stream.size or "?")
+    except Exception as e:
+        seen["出错"] = "%.1f 秒后：%r" % (time.monotonic() - started, e)
+
+
+song = songs[0]
+print("第一条：%s（vip=%s，无版权=%s）" % (song.title, song.vip, song.unavailable))
+worker = threading.Thread(target=probe, args=(song,), daemon=True)
+worker.start()
+worker.join(120)
+for name, text in seen.items():
+    print("  %s：%s" % (name, text))
+if worker.is_alive():
+    print("  两分钟还没返回：取直链这一步卡住了（服务器没回完，也没有断开）")
 PY
 
 echo ">>> 启动接口替身"
