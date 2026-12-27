@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | **English**
 
-A small Python tool: search NetEase Cloud Music for songs or albums, pick numbers to download them, and optionally save the lyrics and embed the cover art in the audio files. It comes as a graphical interface (`netease_gui.pyw`), a command-line tool (`netease.py`), an Android app, and an iOS app.
+A small Python tool: search NetEase Cloud Music for songs or albums, pick numbers to download them, and optionally save the lyrics and embed the cover art in the audio files. It comes as a graphical interface (`netease_gui.pyw`), a command-line tool (`netease.py`), an Android app, an iOS app, and a userscript that runs in the browser.
 
 - **Zero dependencies**: Python's standard library only, no `pip install`
 - **Single songs or whole albums**
@@ -11,6 +11,7 @@ A small Python tool: search NetEase Cloud Music for songs or albums, pick number
 - **Graphical interface**: double-click `netease_gui.pyw` if you'd rather not use the terminal
 - **Android app**: one `.apk` to install on your phone; files land in the phone's `Download/netease` folder — see [Android app](#android-app)
 - **iOS app**: the same interface and features as the Android app. There is a package in Releases, but you sign it with your own Apple ID before installing — see [iOS app](#ios-app)
+- **Userscript**: install it in the browser and search / download right on NetEase's website — works in Safari on iPhone / iPad too, no signing needed — see [Userscript](#userscript-web-version)
 - **Chinese and English**: the interface follows the system language by default (Chinese on Chinese systems, English elsewhere) and can be switched at any time in the graphical interface, the Android app and the iOS app
 
 > For personal study and sampling only - please support the artists. VIP songs need the login Cookie of your own account, and whether they can be downloaded depends on that account's privileges.
@@ -125,6 +126,47 @@ Or just run `sh ios/Scripts/test.sh`, which does all of that plus booting the si
 The package in Releases is built with `sh ios/Scripts/build-ipa.sh` (run it after generating the project as above; the result lands in `ios/dist/` and is likewise only ad-hoc signed).
 
 The project is generated from `ios/project.yml` by [XcodeGen](https://github.com/yonaskolb/XcodeGen), so the `.xcodeproj` isn't in the repo. Python is the iOS build of CPython that [BeeWare packages](https://github.com/beeware/Python-Apple-support), the same major version as the command-line tool; the OpenSSL it comes with can't see the system's certificates on iOS, so the app ships a copy of the Mozilla CA bundle (from [certifi](https://github.com/certifi/python-certifi), MPL 2.0).
+
+## Userscript (web version)
+
+No signing, nothing to install on the phone: put `userscript/netease-downloader.user.js` into the browser and search / download right on NetEase's website. On a computer that's a userscript manager such as Tampermonkey; on iPhone / iPad it's a Safari extension for userscripts (the free Userscripts or Stay 2 both do). Searching, downloading, file names and tags are ported from the desktop version, and the files it produces are byte-for-byte identical to the desktop version's.
+
+> **Not tested on a real device.** No iPhone / Safari was available while building this. What was done: on a desktop browser against the real NetEase, searching, downloading, albums, lyrics and covers all worked, and the 15 files produced were byte-for-byte identical to the desktop version's; then a browser emulating an iPhone (mobile identity, 390×844 touch screen) went through the whole flow from opening the page and searching to downloading and tapping "Save". So **whether the file actually ends up in the Files app, and whether the userscript extension installs it cleanly, is for you to try on the phone.** If something goes wrong, please open an issue.
+
+### Why a userscript and not a web page
+
+NetEase's API doesn't let other websites read its responses (no CORS headers), so a standalone page on GitHub Pages or similar can't search. A userscript runs inside music.163.com's own page: the requests count as same-origin, and they carry the NetEase account that's logged in in the browser. The audio and cover servers do allow cross-origin requests, so the script can fetch the files, write the song info, and hand them to the browser to save.
+
+### Installing
+
+Computer (Tampermonkey / Violentmonkey and the like):
+
+1. Install a userscript manager in the browser
+2. Open <https://raw.githubusercontent.com/FinnFinn1f/Netease-downloader/main/userscript/netease-downloader.user.js>; the manager shows its install page. If that address doesn't open (GitHub's raw files are unreachable on some networks), open the file in the repository's `userscript/` folder, copy all of it, and paste it into a new script in the manager
+
+iPhone / iPad (using the free Userscripts as the example; Stay 2 is similar):
+
+1. Install [Userscripts](https://apps.apple.com/app/id1463298887) from the App Store; the first time it opens, pick a folder for the scripts as it asks
+2. Turn the extension on: Settings › Safari › Extensions › Userscripts, and allow it on "All Websites"
+3. Open the install link above in Safari and confirm
+4. Open <https://music.163.com/#/wiki> in Safari
+
+On a phone, `music.163.com` sends you to the mobile site (`y.music.163.com`). That's a different origin, where the script can't work — so on the mobile site the script only adds a "Downloader" button that takes you back to the desktop page above. Follow the app's own instructions for the exact steps.
+
+### Using it
+
+- Open `https://music.163.com/#/wiki` and the panel appears: search, tick, "Download selected"; tap an album to see its tracks, or "Download album". The settings mirror the Android app's: skip songs that can't be downloaded, save lyrics, embed cover art, quality
+- **Nothing is stored until you tap "Save".** Browsers only start a download from a tap of your own, so the script can't save for you: each finished item on the Downloads tab has "Save", or use "Save all". On iPhone / iPad files go to the Downloads folder in the Files app; on a computer, to the browser's downloads folder
+- For VIP songs: tap "Not logged in" in the top corner of the panel. It hides the panel and opens NetEase's own login dialog (on a phone tap "选择其他登录模式" to log in with a phone number); the page reloads and the corner shows your nickname. The account lives only in the browser's cookies — the script never reads, stores or uploads it
+- "Hide" folds the panel into a small button in the bottom corner, and NetEase's own page stays usable; tap the button to bring the panel back
+
+### Differences from the desktop version
+
+- The whole file is fetched into memory, tagged, then handed to the browser, so there's no resuming: close the page before tapping "Save" and you download it again
+- Browser downloads don't take subfolders, so on iPhone / iPad albums get no folder of their own; the album name goes at the front of the file name (`Album - 02. Artist - Song.mp3`). On a computer it's still `Album/02. Artist - Song.mp3`
+- "Save all" sets off several downloads in a row; the browser may ask you to allow "downloading multiple files"
+- No Cookie to paste: the script simply uses the account that's logged in in the browser
+- The script asks for no special permissions (`@grant none`), and every request goes to NetEase's own domains
 
 ## Quick start
 
