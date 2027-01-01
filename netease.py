@@ -14,8 +14,10 @@
 
 Cookie 说明（下载 VIP 歌曲需要 VIP 账号）:
     1. 浏览器登录 music.163.com
-    2. F12 -> Network -> 随便点开一个请求 -> 复制 Request Headers 里整行 Cookie
+    2. F12 -> Application -> Cookies -> https://music.163.com -> 找到 MUSIC_U，复制它的值（粘贴 MUSIC_U=值 就行）；
+       或者 F12 -> Network -> 随便点开一个请求 -> 复制 Request Headers 里整行 Cookie
     3. 存成脚本同目录下的 cookie.txt（会自动读取），或用 --cookie-file 指定路径
+    Cookie 里必须有登录凭证 MUSIC_U 才算登录；手机上可以用本项目的用户脚本登录后一键复制，见 README
 
 仅供个人学习试听使用，请支持正版。
 """
@@ -331,12 +333,33 @@ def _post(url, headers, form):
 
 
 def parse_cookie(cookie):
-    """把 Cookie 串拆成 {名字: 值}。"""
+    """把 Cookie 串拆成 {名字: 值}。
+
+    认这些写法：请求头里的整行（a=1; b=2，带不带 Cookie: 前缀、是不是 curl 复制出来的都行）、一行一条的 Set-Cookie、
+    浏览器插件导出的 JSON（[{"name": …, "value": …}, …] 或 {"名字": "值"}）和 cookies.txt。
+    """
+    text = (cookie or "").strip()
     jar = {}
-    for part in re.split(r"[;\s]+", cookie):
+    for part in re.split(r"[;\s]+", text):
         name, sep, value = part.partition("=")
         if sep:
-            jar[name] = value
+            jar[name.strip("'\"")] = value.strip("'\"")
+    if text[:1] in "[{":
+        try:
+            data = json.loads(text)
+        except ValueError:
+            data = None
+        if isinstance(data, dict):
+            data = [{"name": key, "value": value} for key, value in data.items()]
+        items = [item for item in (data if isinstance(data, list) else []) if isinstance(item, dict) and item.get("name")]
+        mine = [item for item in items if "music.163.com" in str(item.get("domain") or "")]     # 导出的常是整站所有域的，只留网易云的
+        for item in mine or items:
+            jar[str(item["name"])] = str(item.get("value") or "")
+    else:
+        for line in text.splitlines():      # cookies.txt：域名、是否只限本域、路径、是否只走 HTTPS、过期时间、名字、值
+            fields = (line[10:] if line.startswith("#HttpOnly_") else line).split("\t")
+            if len(fields) >= 7 and fields[5]:
+                jar[fields[5]] = fields[6]
     return jar
 
 
@@ -510,6 +533,26 @@ def load_cookie(args):
             return ""
     with open(path, encoding="utf-8-sig") as fh:
         return fh.read().strip()
+
+
+def cookie_note(cookie):
+    """粘贴了 Cookie 却找不到登录凭证（MUSIC_U）时该说的话；没粘贴，或者里面有登录凭证，就返回空串。
+
+    账号接口对「没带凭证」和「凭证失效」回答一样，光看接口分不出来，所以这里看 Cookie 里到底有什么，把话说清楚。
+    """
+    jar = parse_cookie(cookie)
+    if not (cookie or "").strip() or "MUSIC_U" in jar:
+        return ""
+    if not jar:
+        return t("看不懂这份 Cookie：里面没有「名字=值」这样的内容。要复制请求头里整行 Cookie，或者浏览器插件导出的内容（见 README）",
+                 "Couldn't make sense of this Cookie: there's nothing of the form name=value in it. "
+                 "Copy the whole Cookie line from the request headers, or what a browser extension exported (see the README)")
+    found = "、".join(list(jar)[:8])
+    return t(f"这份 Cookie 里没有登录凭证 MUSIC_U（认出的字段：{found}），所以按未登录处理。多半是复制的时候还没登录，"
+             "或者取 Cookie 的页面和登录的不是同一个。要重新取一份带 MUSIC_U 的（见 README）",
+             f"This Cookie has no login credential MUSIC_U (fields found: {found}), so you're treated as logged out. "
+             "Most likely it was copied before logging in, or from a page other than the one you logged in on. "
+             "Copy one that contains MUSIC_U (see the README)")
 
 
 def fetch(url, dest, progress=True, retries=2):
@@ -1303,13 +1346,14 @@ def build_parser(argv=None):
         description=t("网易云音乐搜索下载小工具", "NetEase Cloud Music Downloader"),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=t("Cookie 说明（下载 VIP 歌曲需要 VIP 账号）:\n"
-                 "  浏览器登录 music.163.com -> F12 -> Network -> 任一请求的 Request Headers 里\n"
-                 "  复制整行 Cookie，存成脚本同目录下的 cookie.txt（自动读取），\n"
-                 "  或用 --cookie-file 指定文件 / --cookie 直接传入。",
+                 "  浏览器登录 music.163.com -> F12 -> Application -> Cookies 里找到 MUSIC_U，复制它的值；\n"
+                 "  或 F12 -> Network -> 任一请求的 Request Headers 里复制整行 Cookie。里面必须有 MUSIC_U 才算登录。\n"
+                 "  存成脚本同目录下的 cookie.txt（自动读取），或用 --cookie-file 指定文件 / --cookie 直接传入。",
                  "Cookie (needed for VIP songs, with a VIP account):\n"
-                 "  Log in to music.163.com -> F12 -> Network -> open any request and find Cookie under\n"
-                 "  Request Headers. Copy the whole line and save it as cookie.txt next to this\n"
-                 "  script (loaded automatically), or pass --cookie-file / --cookie."),
+                 "  Log in to music.163.com -> F12 -> Application -> Cookies and copy the value of MUSIC_U, or\n"
+                 "  F12 -> Network -> open any request and copy the whole Cookie line under Request Headers.\n"
+                 "  It has to contain MUSIC_U to count as logged in. Save it as cookie.txt next to this script\n"
+                 "  (loaded automatically), or pass --cookie-file / --cookie."),
     )
     parser.add_argument("keyword", nargs="*", help=t("搜索关键词；不填则进入交互模式", "Search keyword; leave it out for interactive mode"))
     parser.add_argument("-n", "--numbers", help=t("直接下载的序号，如 1,3-5 或 all；不填则搜索后手动选择",
@@ -1347,7 +1391,8 @@ def main(argv=None):
     args = build_parser().parse_args(argv)
     set_language(args.lang)
     try:
-        api = NetEase(load_cookie(args))
+        cookie = load_cookie(args)
+        api = NetEase(cookie)
     except OSError as e:
         print(t(f"读取 Cookie 文件失败: {e}", f"Failed to read the Cookie file: {e}"))
         return 2
@@ -1361,6 +1406,10 @@ def main(argv=None):
                     f"Login Cookie loaded (account: {name}): songs this account can play can be downloaded") if name
                   else t("登录 Cookie 已失效，按未登录处理：重新复制一份即可（见 --help）",
                          "The login Cookie has expired, so you're treated as logged out - copy a fresh one (see --help)"))
+    else:
+        note = cookie_note(cookie)
+        if note:
+            print(note)
     if args.skip_vip:
         print(t("已开启 -s：搜索结果不显示下不了的歌曲（自动往后多查几页，凑满 20 首），下载专辑时跳过这些曲目",
                 "-s is on: songs you can't download are hidden from the results (extra pages are fetched to fill each page to 20) "

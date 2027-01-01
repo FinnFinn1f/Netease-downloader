@@ -54,7 +54,7 @@ Rather skip the computer altogether? Install the Android app on your phone. Requ
 - The settings mirror the command-line options: skip songs you can't download (`-s`), save lyrics (`-l`), embed cover art (`-c`), audio quality (`-q`)
 - **Language** switches between 简体中文 and English; "System" (the default) follows the phone's language, and the app's name under its icon follows the phone's language too
 - Files are saved to the phone's **`Download/netease`** folder, with one subfolder per album. File names, lyrics and covers follow the same rules as on desktop
-- To download VIP songs, paste the login Cookie of your own account in Settings, just as on desktop. It is kept only in the app's private storage and removed when the app is uninstalled; it is never uploaded anywhere. The top bar shows the nickname of the logged-in account, and tells you when the Cookie has expired
+- To download VIP songs, paste the login Cookie of your own account in Settings, just as on desktop (it has to contain `MUSIC_U`; how to get one on a phone is under [VIP songs and the Cookie](#vip-songs-and-the-cookie)). It is kept only in the app's private storage and removed when the app is uninstalled; it is never uploaded anywhere. The top bar shows the nickname of the logged-in account, and tells you when the Cookie has expired
 
 ### Differences from the desktop version
 
@@ -146,9 +146,9 @@ Computer (Tampermonkey / Violentmonkey and the like):
 
 iPhone / iPad (using the free Userscripts as the example; Stay 2 is similar):
 
-1. Install [Userscripts](https://apps.apple.com/app/id1463298887) from the App Store; the first time it opens, pick a folder for the scripts as it asks
+1. Install [Userscripts](https://apps.apple.com/app/id1463298887) from the App Store (needs iOS 15.1 or newer), open it once and pick a folder for the scripts as it asks
 2. Turn the extension on: Settings › Safari › Extensions › Userscripts, and allow it on "All Websites"
-3. Open the install link above in Safari and confirm
+3. Open the install link above in Safari, tap the "aA" button to the left of the address bar (the puzzle icon on iPad), choose Userscripts, and tap to confirm the install prompt
 4. Open <https://music.163.com/#/wiki> in Safari
 
 On a phone, `music.163.com` sends you to the mobile site (`y.music.163.com`). That's a different origin, where the script can't work — so on the mobile site the script only adds a "Downloader" button that takes you back to the desktop page above. Follow the app's own instructions for the exact steps.
@@ -157,7 +157,8 @@ On a phone, `music.163.com` sends you to the mobile site (`y.music.163.com`). Th
 
 - Open `https://music.163.com/#/wiki` and the panel appears: search, tick, "Download selected"; tap an album to see its tracks, or "Download album". The settings mirror the Android app's: skip songs that can't be downloaded, save lyrics, embed cover art, quality
 - **Nothing is stored until you tap "Save".** Browsers only start a download from a tap of your own, so the script can't save for you: each finished item on the Downloads tab has "Save", or use "Save all". On iPhone / iPad files go to the Downloads folder in the Files app; on a computer, to the browser's downloads folder
-- For VIP songs: tap "Not logged in" in the top corner of the panel. It hides the panel and opens NetEase's own login dialog (on a phone tap "选择其他登录模式" to log in with a phone number); the page reloads and the corner shows your nickname. The account lives only in the browser's cookies — the script never reads, stores or uploads it
+- For VIP songs: tap "Not logged in" in the top corner of the panel. It hides the panel and opens NetEase's own login dialog (on a phone tap "选择其他登录模式" to log in with a phone number); the page reloads and the corner shows your nickname. The account lives only in the browser's cookies; the script doesn't store or upload it, and reads those cookies only when you tap "Copy login Cookie"
+- To use the logged-in account in the Android / iOS apps: after logging in, tap "Copy login Cookie" in Settings and paste it into their Settings. The script only sees cookies that page scripts can read, and says so when it can't read `MUSIC_U` - then use a computer, see [VIP songs and the Cookie](#vip-songs-and-the-cookie)
 - "Hide" folds the panel into a small button in the bottom corner, and NetEase's own page stays usable; tap the button to bring the panel back
 
 ### Differences from the desktop version
@@ -323,16 +324,25 @@ python netease.py -a 如也 陈粒 -f -s       # when downloading albums, skip t
 
 ## VIP songs and the Cookie
 
-Logged out, you can only download songs **without** the `VIP` mark. For VIP songs you need your own VIP account:
+Logged out, you can only download songs **without** the `VIP` mark. For VIP songs you need your own VIP account. The only item that matters is **`MUSIC_U`** in the Cookie: it's what counts as logged in, and pasting just `MUSIC_U=its value` works too. It looks different from QQ Music's Cookie, which is normal: every service names things its own way.
+
+**On a computer**:
 
 1. Log in to [music.163.com](https://music.163.com) in a browser
-2. Press `F12` to open the developer tools, switch to **Network**, and reload the page
-3. Open any request to `music.163.com`, find `Cookie:` under **Request Headers**, and copy the whole value
-4. Save it as `cookie.txt` next to the script (loaded automatically), or pass `--cookie-file PATH` / `--cookie "..."`
+2. Press `F12` to open the developer tools, switch to **Application → Cookies → `https://music.163.com`**, find `MUSIC_U` and copy its value. Or switch to **Network**, open any request to `music.163.com`, find `Cookie:` under **Request Headers**, and copy the whole value
+3. Save it as `cookie.txt` next to the script (loaded automatically), or pass `--cookie-file PATH` / `--cookie "..."`; in the Android and iOS apps, paste it in Settings
 
-Seeing `Login Cookie loaded (account: your nickname)` at startup means it works (the only item that matters in it is `MUSIC_U`).
+JSON exported by browser extensions (Cookie-Editor and the like) and cookies.txt files are accepted too.
 
-> The Cookie is equivalent to your account's login credentials: don't hand it to anyone or commit it to a repository. It expires; when it has, startup says the Cookie has expired and you're treated as logged out (the title bar of the graphical interface marks it too) - just copy a fresh one.
+**On a phone (no computer)**: install this project's [userscript](#userscript-web-version), log in on NetEase's page, tap "Copy login Cookie" in the script's Settings, and paste it into the Android / iOS app's Settings. NetEase's own desktop page deletes `MUSIC_U` with a page script (when you log out), so a logged-in page can read it this way; that's inferred from their code, not tested while logged in. If the script says it can't read it, use a computer instead.
+
+**How to tell whether it works**: `Login Cookie loaded (account: your nickname)` at startup on the command line, or "Logged in: nickname" in the top corner of the app. When it doesn't, there are three messages:
+
+- "This Cookie has no login credential MUSIC_U" ("No MUSIC_U" in the app): what you pasted has no `MUSIC_U` at all, so you're treated as logged out. Most likely it was copied before logging in, or from a page other than the one you logged in on - copy one that contains `MUSIC_U`
+- "The login Cookie has expired" ("Cookie expired" in the app): there is a `MUSIC_U`, but NetEase no longer accepts it - copy a fresh one
+- "Couldn't make sense of this Cookie": nothing of the form name=value in what you pasted - probably an incomplete copy
+
+> The Cookie is equivalent to your account's login credentials: don't hand it to anyone or commit it to a repository.
 
 ## Search rate limit
 
@@ -366,7 +376,7 @@ Run `python netease_gui.pyw` in a terminal to see the error. Usually `.pyw` isn'
 Run the same keyword again with `-c`. Existing audio is skipped and only the cover gets written; same for lyrics with `-l`.
 
 **Full song unavailable: VIP songs need the Cookie…**
-The song is marked `VIP` and you have no Cookie, or the Cookie has expired or the account lacks the privilege (without it the API only hands out a short trial clip, which the tool doesn't count as a successful download). See "VIP songs and the Cookie"; add `-s` to skip such songs altogether.
+The song is marked `VIP` and you have no Cookie, or your pasted Cookie has no `MUSIC_U` in it, or the Cookie has expired or the account lacks the privilege (without it the API only hands out a short trial clip, which the tool doesn't count as a successful download). See "VIP songs and the Cookie"; add `-s` to skip such songs altogether.
 
 **No download URL: possibly unlicensed or taken down**
 There's no usable audio for this song on NetEase any more - try another version.

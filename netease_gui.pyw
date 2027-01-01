@@ -143,7 +143,11 @@ class App:
         self.root, self.opts, self.log_writer = root, opts, log
         self.scale = float(root.tk.call("tk", "scaling")) / (96 / 72)     # 高分屏下的缩放比例
         kind, text = q.parse_query(" ".join(opts.keyword), opts.album)
-        self.api = q.NetEase(q.load_cookie(opts))
+        self.cookie_text = q.load_cookie(opts)
+        self.api = q.NetEase(self.cookie_text)
+        note = q.cookie_note(self.cookie_text)       # 配了 Cookie 却没有登录凭证时，日志里说清楚（标题栏不会显示「已登录」）
+        if note:
+            log.write(note + "\n")
         self.ui = queue.Queue()             # 后台线程 -> 界面线程
         self.tasks = queue.Queue()          # 待下载的 (类型, 条目, 参数, 队列里的行 id)
         self.pager, self.page_no, self.items = None, 0, []

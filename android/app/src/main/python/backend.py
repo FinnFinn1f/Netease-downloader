@@ -169,8 +169,19 @@ def _ns(**extra):
     return ns
 
 
+def _cookie_note():
+    """粘贴了 Cookie 却找不到登录凭证时的说明（见 netease.py 的 cookie_note）；没粘贴、或者里面有凭证，就是空串。"""
+    if not os.path.exists(COOKIE):
+        return ""
+    try:
+        return q.cookie_note(q.load_cookie(argparse.Namespace(cookie="", cookie_file=COOKIE)))
+    except OSError:
+        return ""
+
+
 def _settings_public():
-    return {**_settings, "ui": q.language(), "logged_in": bool(api().key), "cookie_saved": os.path.isfile(COOKIE)}
+    return {**_settings, "ui": q.language(), "logged_in": bool(api().key), "cookie_saved": os.path.isfile(COOKIE),
+            "cookie_note": _cookie_note()}
 
 
 def _set_settings(args):

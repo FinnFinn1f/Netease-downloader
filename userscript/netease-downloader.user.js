@@ -105,6 +105,13 @@
       'set.cover': '封面写进音频文件',
       'set.quality': '音质',
       'set.lang': '界面语言 / Language',
+      'set.copy': '复制登录 Cookie',
+      'set.copy.note': '给安卓 / iOS 版用：把这个浏览器里登录着的网易云账号的 Cookie 复制出来，粘贴到它们的「设置」里。它相当于登录凭证，别发给别人',
+      'copy.go': '复制',
+      'copy.nologin': '还没登录：先点右上角登录',
+      'copy.nokey': '已登录，但这个浏览器不让页面脚本读到 MUSIC_U，要在电脑上用开发者工具取',
+      'copy.done': '已复制，去 App 的「设置」里粘贴',
+      'copy.manual': '浏览器不让自动复制。手动选中下面这段复制（去 App 的「设置」里粘贴）：',
       'q.auto': '自动（优先 320k）',
       'q.flac': 'FLAC 无损',
       'lang.auto': '跟随系统',
@@ -197,6 +204,13 @@
       'set.cover': 'Embed cover art',
       'set.quality': 'Quality',
       'set.lang': 'Language / 语言',
+      'set.copy': 'Copy login Cookie',
+      'set.copy.note': 'For the Android / iOS apps: copy the Cookie of the NetEase account logged in here and paste it into their Settings. It works as a login credential, so keep it to yourself',
+      'copy.go': 'Copy',
+      'copy.nologin': 'Not logged in: use the top corner to log in first',
+      'copy.nokey': "Logged in, but this browser doesn't let page scripts read MUSIC_U - copy it from a computer's developer tools",
+      'copy.done': "Copied - paste it into the app's Settings",
+      'copy.manual': "The browser won't let it copy automatically. Select and copy this by hand (paste it into the app's Settings):",
       'q.auto': 'Auto (320k preferred)',
       'q.flac': 'FLAC lossless',
       'lang.auto': 'System',
@@ -977,6 +991,7 @@
           <label class="setting"><span data-i18n="set.cover"></span><input type="checkbox" data-set="cover"></label>
           <label class="setting"><span data-i18n="set.quality"></span><select data-set="quality"><option value="auto" data-i18n="q.auto"></option><option value="128">128k</option><option value="320">320k</option><option value="flac" data-i18n="q.flac"></option></select></label>
           <label class="setting"><span data-i18n="set.lang"></span><select data-set="lang"><option value="auto" data-i18n="lang.auto"></option><option value="zh" data-i18n="lang.zh"></option><option value="en" data-i18n="lang.en"></option></select></label>
+          <div class="setting"><span><span data-i18n="set.copy"></span><small class="small" data-i18n="set.copy.note"></small></span><button type="button" class="btn" data-act="copy-cookie" data-i18n="copy.go"></button></div>
         </div>
         <div class="about" id="about"></div>
       </section>
@@ -1137,6 +1152,24 @@
       || Array.from(document.querySelectorAll('a')).find((a) => a.textContent.trim() === '登录');
     if (link) link.click();
     else toast(L('toast.login'));
+  }
+
+  /** 把这个浏览器里网易云的登录 Cookie 复制出来，给安卓 / iOS 版用（它们的「设置」里要粘贴 Cookie）。
+   *  只看得到页面脚本读得到的 Cookie：网易云电脑版网页自己就是用页面脚本删 MUSIC_U 的（退出登录），所以登录后这里读得到。
+   *  复制的只有登录要用的几项（MUSIC_U 等），网易云的设备标记之类不带。 */
+  async function copyCookie() {
+    const parts = document.cookie.split(/;\s*/).filter((part) => /^(MUSIC_U|__csrf|__remember_me)=/.test(part));
+    const text = parts.join('; ');
+    if (!/(^|;\s*)MUSIC_U=.+/.test(text)) {
+      toast(L(state.account ? 'copy.nokey' : 'copy.nologin'));
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);       // 必须在点一下的处理过程里调用，手机上的 Safari 才认
+      toast(L('copy.done'));
+    } catch (e) {
+      window.prompt(L('copy.manual'), text);          // 浏览器不让自动复制时，弹出来让人手动复制
+    }
   }
 
   // ------------------------------------------------------------------ 搜索
@@ -1499,6 +1532,8 @@
         for (const job of ready) saveJob(job);
         return;
       }
+      case 'copy-cookie':
+        return copyCookie();
       case 'stop':
         return stopAll();
       case 'clear':

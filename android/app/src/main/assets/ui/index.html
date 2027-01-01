@@ -228,7 +228,7 @@
       'q.auto': '自动（优先 320k）', 'q.flac': 'FLAC 无损',
       'set.lang': '界面语言 / Language', 'lang.auto': '跟随系统',
       'cookie.title': '登录 Cookie',
-      'cookie.desc': '下载 VIP 歌曲需要。在电脑浏览器登录 music.163.com，按 F12 → Network，随便点开一个请求，复制 Request Headers 里整行 Cookie 的值。只保存在手机上。',
+      'cookie.desc': '下载 VIP 歌曲需要。里面必须有 MUSIC_U 这一项才算登录（只粘贴 MUSIC_U=它的值 也行）：电脑浏览器登录 music.163.com 后，按 F12 → Application → Cookies，复制 MUSIC_U 的值；手机上可以用本项目的用户脚本登录后复制。只保存在手机上。',
       'cookie.ph': '粘贴 Cookie…', 'cookie.save': '保存 Cookie', 'cookie.clear': '清除',
       'bar.download': '下载选中', 'bar.picked': '已选 {n} 首', 'bar.pick': '勾选要下载的歌曲',
       'tab.search': '搜索', 'tab.downloads': '下载', 'tab.settings': '设置',
@@ -237,7 +237,7 @@
       'tasks.empty': '还没有下载任务', 'list.empty': '这里什么都没有', 'join': '、',
       'tag.unlicensed': '无版权',
       'login.yes': '已登录', 'login.no': '未登录', 'login.error': '后台出错', 'login.starting': '正在启动…',
-      'login.name': '已登录：{name}', 'login.expired': 'Cookie 已失效',
+      'login.name': '已登录：{name}', 'login.expired': 'Cookie 已失效', 'login.nokey': '没有 MUSIC_U',
       'toast.queuedSong': '已加入下载队列：{n} 首', 'toast.queuedSong1': '已加入下载队列：1 首',
       'toast.queuedAlbum': '已加入下载队列：{n} 张专辑', 'toast.queuedAlbum1': '已加入下载队列：1 张专辑',
       'toast.none': '没有可下载的条目', 'toast.stop': '当前这一项下完就停',
@@ -273,7 +273,7 @@
       'q.auto': 'Auto (320k preferred)', 'q.flac': 'FLAC (lossless)',
       'set.lang': '界面语言 / Language', 'lang.auto': 'System',
       'cookie.title': 'Login Cookie',
-      'cookie.desc': 'Needed for VIP songs. On a computer, log in to music.163.com, press F12 → Network, open any request and copy the whole Cookie value under Request Headers. It never leaves this phone.',
+      'cookie.desc': 'Needed for VIP songs. It only counts as logged in if it contains MUSIC_U (pasting just MUSIC_U=its value works): on a computer, log in to music.163.com, press F12 → Application → Cookies and copy the value of MUSIC_U; on a phone, log in with this project\'s userscript and copy it from there. It never leaves this phone.',
       'cookie.ph': 'Paste Cookie…', 'cookie.save': 'Save Cookie', 'cookie.clear': 'Clear',
       'bar.download': 'Download selected', 'bar.picked': '{n} selected', 'bar.pick': 'Tick the songs to download',
       'tab.search': 'Search', 'tab.downloads': 'Downloads', 'tab.settings': 'Settings',
@@ -282,7 +282,7 @@
       'tasks.empty': 'No downloads yet', 'list.empty': 'Nothing here', 'join': ', ',
       'tag.unlicensed': 'N/A',
       'login.yes': 'Logged in', 'login.no': 'Not logged in', 'login.error': 'Backend error', 'login.starting': 'Starting…',
-      'login.name': 'Logged in: {name}', 'login.expired': 'Cookie expired',
+      'login.name': 'Logged in: {name}', 'login.expired': 'Cookie expired', 'login.nokey': 'No MUSIC_U',
       'toast.queuedSong': 'Added to downloads: {n} songs', 'toast.queuedSong1': 'Added to downloads: 1 song',
       'toast.queuedAlbum': 'Added to downloads: {n} albums', 'toast.queuedAlbum1': 'Added to downloads: 1 album',
       'toast.none': 'Nothing to download', 'toast.stop': 'Stopping after the current item',
@@ -393,6 +393,7 @@
     if (!s) return;
     let text = L('login.yes'), cls = 'on';
     if (!s.cookie_saved) { text = L('login.no'); cls = ''; }
+    else if (!s.logged_in) { text = L('login.nokey'); cls = 'bad'; }      // 存了 Cookie 但里面没有登录凭证：这和「失效」是两回事，账号接口分不出来，这里按 Cookie 里有没有 MUSIC_U 分
     else if (state.account === '') { text = L('login.expired'); cls = 'bad'; }
     else if (state.account) text = L('login.name', { name: state.account });
     $('login').textContent = text;
@@ -680,7 +681,8 @@
     if (!value) return toast(L('cookie.first'));
     saveSetting({ cookie: value });
     $('opt-cookie').value = '';
-    toast(L('cookie.saved'));
+    const note = state.settings && state.settings.cookie_note;       // 粘贴的内容里没有登录凭证时，把后台的说明给人看，而不是说「已保存」
+    toast(note || L('cookie.saved'), !!note);
   };
   $('clear-cookie').onclick = () => { saveSetting({ cookie: '' }); $('opt-cookie').value = ''; toast(L('cookie.cleared')); };
 
